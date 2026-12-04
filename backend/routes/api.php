@@ -14,7 +14,7 @@ use App\Http\Controllers\Api\MerchantVoucherController;
 Route::post('/register/merchant', [MerchantRegistrationController::class, 'store']);
 Route::post('/login/merchant', [MerchantRegistrationController::class, 'login']);
 
-Route::middleware('auth:sanctum')->group(function () {
+Route::middleware('auth:merchant')->group(function () {
     Route::get('/merchant/me',[MerchantDashboardController::class, 'me']);
     Route::put('/merchant/me',[MerchantDashboardController::class, 'updateMe']);
     Route::get('/merchant/dashboard', [MerchantDashboardController::class, 'index']);
