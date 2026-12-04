@@ -81,7 +81,7 @@ class MerchantDashboardController extends Controller
             'personal_phone' => ['sometimes', 'nullable', 'string', 'max:20'],
 
             // Password & Security
-            'current_password' => ['required_with:password', 'string', 'current_password:web'],
+            'current_password' => ['required_with:password', 'string', 'current_password:merchant'],
             'password' => ['sometimes', 'required', 'string', 'min:8', 'confirmed'],
         ]);
 
