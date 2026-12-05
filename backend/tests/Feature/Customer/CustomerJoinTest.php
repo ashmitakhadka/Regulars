@@ -97,7 +97,7 @@ test('join creates an active card with 0 stamps on the programs current version'
     $customer = createJoinCustomer();
     [$merchant, $program, $version] = createJoinMerchantWithProgram();
 
-    $response = $this->actingAs($customer)
+    $response = actingAsCustomer($customer)
         ->postJson("/api/customer/programs/{$program->id}/join");
 
     $response->assertStatus(201)
@@ -140,13 +140,13 @@ test('joining twice gives one card and already_joined true', function () {
     [$merchant, $program] = createJoinMerchantWithProgram();
 
     // First join -> 201
-    $firstResponse = $this->actingAs($customer)
+    $firstResponse = actingAsCustomer($customer)
         ->postJson("/api/customer/programs/{$program->id}/join");
     $firstResponse->assertStatus(201);
     $cardId = $firstResponse->json('data.card.id');
 
     // Second join -> 200 with already_joined: true and same card ID
-    $secondResponse = $this->actingAs($customer)
+    $secondResponse = actingAsCustomer($customer)
         ->postJson("/api/customer/programs/{$program->id}/join");
 
     $secondResponse->assertStatus(200)
@@ -173,8 +173,8 @@ test('two consecutive or rapid joins result in exactly one active stamp card', f
     $customer = createJoinCustomer();
     [$merchant, $program] = createJoinMerchantWithProgram();
 
-    $res1 = $this->actingAs($customer)->postJson("/api/customer/programs/{$program->id}/join");
-    $res2 = $this->actingAs($customer)->postJson("/api/customer/programs/{$program->id}/join");
+    $res1 = actingAsCustomer($customer)->postJson("/api/customer/programs/{$program->id}/join");
+    $res2 = actingAsCustomer($customer)->postJson("/api/customer/programs/{$program->id}/join");
 
     expect($res1->status())->toBe(201)
         ->and($res2->status())->toBe(200)
@@ -199,7 +199,7 @@ test('an existing stats row is not changed during join', function () {
         'last_qualifying_visit_date' => Carbon::now()->subDay()->format('Y-m-d'),
     ]);
 
-    $this->actingAs($customer)
+    actingAsCustomer($customer)
         ->postJson("/api/customer/programs/{$program->id}/join")
         ->assertStatus(201);
 
@@ -215,7 +215,7 @@ test('a missing stats row is created with zeros on join', function () {
 
     expect(UserMerchantStat::where('customer_id', $customer->id)->where('merchant_id', $merchant->id)->exists())->toBeFalse();
 
-    $this->actingAs($customer)
+    actingAsCustomer($customer)
         ->postJson("/api/customer/programs/{$program->id}/join")
         ->assertStatus(201);
 
@@ -233,33 +233,33 @@ test('inactive, archived, suspended-business and unknown programs return 404', f
     $customer = createJoinCustomer();
 
     // 1. Unknown program ID
-    $this->actingAs($customer)
+    actingAsCustomer($customer)
         ->postJson("/api/customer/programs/999999/join")
         ->assertStatus(404)
         ->assertJson(['success' => false, 'message' => 'Program not found.']);
 
     // 2. Inactive program
     [$merchantActive, $inactiveProgram] = createJoinMerchantWithProgram([], ['status' => 'inactive']);
-    $this->actingAs($customer)
+    actingAsCustomer($customer)
         ->postJson("/api/customer/programs/{$inactiveProgram->id}/join")
         ->assertStatus(404);
 
     // 3. Archived program
     [$merchantActive2, $archivedProgram] = createJoinMerchantWithProgram([], ['status' => 'archived']);
-    $this->actingAs($customer)
+    actingAsCustomer($customer)
         ->postJson("/api/customer/programs/{$archivedProgram->id}/join")
         ->assertStatus(404);
 
     // 4. Program belonging to a suspended business
     [$suspendedMerchant, $programOfSuspended] = createJoinMerchantWithProgram(['status' => 'suspended']);
-    $this->actingAs($customer)
+    actingAsCustomer($customer)
         ->postJson("/api/customer/programs/{$programOfSuspended->id}/join")
         ->assertStatus(404);
 
     // 5. Program with no active version
     [$merchant3, $programNoVersion, $v] = createJoinMerchantWithProgram();
     $v->update(['status' => 'archived']);
-    $this->actingAs($customer)
+    actingAsCustomer($customer)
         ->postJson("/api/customer/programs/{$programNoVersion->id}/join")
         ->assertStatus(404);
 });
@@ -289,7 +289,7 @@ test('a card created after a program gets a new version uses the newest version 
 
     // Customer 2 joins now under version 2
     $customer2 = createJoinCustomer();
-    $res2 = $this->actingAs($customer2)->postJson("/api/customer/programs/{$program->id}/join");
+    $res2 = actingAsCustomer($customer2)->postJson("/api/customer/programs/{$program->id}/join");
     $res2->assertStatus(201);
     $card2Id = $res2->json('data.card.id');
     $card2 = StampCard::find($card2Id);
@@ -324,7 +324,7 @@ test('bulk join returns correct per-program results preserving input order', fun
         ],
     ];
 
-    $response = $this->actingAs($customer)
+    $response = actingAsCustomer($customer)
         ->postJson('/api/customer/programs/join', $payload);
 
     $response->assertStatus(200)
@@ -365,7 +365,7 @@ test('bulk join rejects more than 10 ids or duplicate ids with 422', function ()
     $customer = createJoinCustomer();
 
     // 1. More than 10 IDs
-    $responseTooMany = $this->actingAs($customer)
+    $responseTooMany = actingAsCustomer($customer)
         ->postJson('/api/customer/programs/join', [
             'program_ids' => [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
         ]);
@@ -373,7 +373,7 @@ test('bulk join rejects more than 10 ids or duplicate ids with 422', function ()
         ->assertJsonValidationErrors(['program_ids']);
 
     // 2. Duplicate IDs
-    $responseDuplicates = $this->actingAs($customer)
+    $responseDuplicates = actingAsCustomer($customer)
         ->postJson('/api/customer/programs/join', [
             'program_ids' => [1, 2, 1],
         ]);
@@ -381,7 +381,7 @@ test('bulk join rejects more than 10 ids or duplicate ids with 422', function ()
         ->assertJsonValidationErrors(['program_ids']);
 
     // 3. Empty array
-    $responseEmpty = $this->actingAs($customer)
+    $responseEmpty = actingAsCustomer($customer)
         ->postJson('/api/customer/programs/join', [
             'program_ids' => [],
         ]);
@@ -389,16 +389,28 @@ test('bulk join rejects more than 10 ids or duplicate ids with 422', function ()
         ->assertJsonValidationErrors(['program_ids']);
 });
 
-test('merchant gets 403 when attempting customer join', function () {
+test('merchant bound directly to customer guard gets 403 when attempting customer join', function () {
     [$merchant, $program, , , , $owner] = createJoinMerchantWithProgram();
 
-    $this->actingAs($owner)
+    $this->actingAs($owner, 'customer')
         ->postJson("/api/customer/programs/{$program->id}/join")
         ->assertStatus(403);
 
-    $this->actingAs($owner)
+    $this->actingAs($owner, 'customer')
         ->postJson('/api/customer/programs/join', ['program_ids' => [$program->id]])
         ->assertStatus(403);
+});
+
+test('merchant-only session gets 401 when attempting customer join', function () {
+    [$merchant, $program, , , , $owner] = createJoinMerchantWithProgram();
+
+    $this->actingAs($owner, 'merchant')
+        ->postJson("/api/customer/programs/{$program->id}/join")
+        ->assertStatus(401);
+
+    $this->actingAs($owner, 'merchant')
+        ->postJson('/api/customer/programs/join', ['program_ids' => [$program->id]])
+        ->assertStatus(401);
 });
 
 test('logged-out user gets 401 when attempting customer join', function () {
@@ -415,7 +427,7 @@ test('no private fields in customer join response', function () {
     $customer = createJoinCustomer();
     [$merchant, $program] = createJoinMerchantWithProgram();
 
-    $response = $this->actingAs($customer)
+    $response = actingAsCustomer($customer)
         ->postJson("/api/customer/programs/{$program->id}/join");
 
     $response->assertStatus(201);

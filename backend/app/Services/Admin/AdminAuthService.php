@@ -53,7 +53,7 @@ class AdminAuthService
 
         RateLimiter::clear($rateKey);
 
-        Auth::guard('web')->login($user);
+        Auth::guard('superadmin')->login($user);
 
         if ($request->hasSession()) {
             $request->session()->regenerate();
@@ -73,16 +73,11 @@ class AdminAuthService
     }
 
     /**
-     * Log out superadmin session.
+     * Log out superadmin session without affecting other role guards or CSRF token.
      */
     public function logout(Request $request): JsonResponse
     {
-        Auth::guard('web')->logout();
-
-        if ($request->hasSession()) {
-            $request->session()->invalidate();
-            $request->session()->regenerateToken();
-        }
+        Auth::guard('superadmin')->logout();
 
         return response()->json([
             'success' => true,

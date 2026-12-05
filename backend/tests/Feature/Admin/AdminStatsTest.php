@@ -141,7 +141,7 @@ test('admin stats returns accurate counts and handles Asia/Kathmandu 7-day windo
         'created_at' => $outsideDateUtc,
     ]);
 
-    $response = $this->actingAs($admin)
+    $response = actingAsAdmin($admin)
         ->getJson('/api/admin/stats');
 
     $response->assertStatus(200)

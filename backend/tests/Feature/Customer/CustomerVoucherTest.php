@@ -65,16 +65,24 @@ test('only authenticated customer can access vouchers', function () {
         ->assertStatus(401);
 });
 
-test('merchant user receives 403 on customer vouchers endpoint', function () {
+test('merchant user bound directly to customer guard receives 403 on customer vouchers endpoint', function () {
     [$merchant, $owner] = createVoucherMerchant();
 
-    $this->actingAs($owner, 'web')
+    $this->actingAs($owner, 'customer')
         ->getJson('/api/customer/vouchers')
         ->assertStatus(403)
         ->assertJson([
             'success' => false,
             'message' => 'Forbidden. Customer access only.',
         ]);
+});
+
+test('merchant-only session receives 401 on customer vouchers endpoint', function () {
+    [$merchant, $owner] = createVoucherMerchant();
+
+    $this->actingAs($owner, 'merchant')
+        ->getJson('/api/customer/vouchers')
+        ->assertStatus(401);
 });
 
 test('customer only sees their own vouchers and clean source mapping', function () {
@@ -123,7 +131,7 @@ test('customer only sees their own vouchers and clean source mapping', function 
         'expires_at' => now()->addDays(5),
     ]);
 
-    $res = $this->actingAs($customerA, 'web')->getJson('/api/customer/vouchers');
+    $res = actingAsCustomer($customerA)->getJson('/api/customer/vouchers');
     $res->assertStatus(200)
         ->assertJson([
             'success' => true,
@@ -188,7 +196,7 @@ test('status filter active returns only unexpired active vouchers', function () 
         'redeemed_at' => now()->subDays(1),
     ]);
 
-    $res = $this->actingAs($customer, 'web')->getJson('/api/customer/vouchers?status=active');
+    $res = actingAsCustomer($customer)->getJson('/api/customer/vouchers?status=active');
     $res->assertStatus(200);
 
     $codes = collect($res->json('data.vouchers'))->pluck('code')->all();
@@ -226,7 +234,7 @@ test('status filter used returns redeemed vouchers with redeemed_at date', funct
         'expires_at' => now()->addDays(10),
     ]);
 
-    $res = $this->actingAs($customer, 'web')->getJson('/api/customer/vouchers?status=used');
+    $res = actingAsCustomer($customer)->getJson('/api/customer/vouchers?status=used');
     $res->assertStatus(200);
 
     $vouchers = $res->json('data.vouchers');
@@ -256,7 +264,7 @@ test('active voucher past expiry is listed as expired and database row is unchan
     ]);
 
     // Request expired list
-    $res = $this->actingAs($customer, 'web')->getJson('/api/customer/vouchers?status=expired');
+    $res = actingAsCustomer($customer)->getJson('/api/customer/vouchers?status=expired');
     $res->assertStatus(200);
 
     $vouchers = $res->json('data.vouchers');
@@ -329,7 +337,7 @@ test('summary counts cover all customer vouchers regardless of status filter', f
     ]);
 
     // Query with filter = used
-    $res = $this->actingAs($customer, 'web')->getJson('/api/customer/vouchers?status=used');
+    $res = actingAsCustomer($customer)->getJson('/api/customer/vouchers?status=used');
     $res->assertStatus(200);
 
     // Filtered list only has the 1 used voucher
@@ -389,7 +397,7 @@ test('days_left and expiring_soon calculations and midnight timezone handling', 
         'expires_at' => Carbon::parse('2026-12-03 12:00:00', 'Asia/Kathmandu')->utc(),
     ]);
 
-    $res = $this->actingAs($customer, 'web')->getJson('/api/customer/vouchers?status=active');
+    $res = actingAsCustomer($customer)->getJson('/api/customer/vouchers?status=active');
     $res->assertStatus(200);
 
     $items = collect($res->json('data.vouchers'));
@@ -427,7 +435,7 @@ test('pagination validates per_page and page parameters', function () {
         ]);
     }
 
-    $res = $this->actingAs($customer, 'web')->getJson('/api/customer/vouchers?page=2&per_page=2');
+    $res = actingAsCustomer($customer)->getJson('/api/customer/vouchers?page=2&per_page=2');
     $res->assertStatus(200);
 
     $data = $res->json('data');
@@ -441,7 +449,7 @@ test('pagination validates per_page and page parameters', function () {
 test('invalid query parameters return 422 with proper JSON error format', function () {
     $customer = createVoucherCustomer();
 
-    $res = $this->actingAs($customer, 'web')->getJson('/api/customer/vouchers?status=bogus_status');
+    $res = actingAsCustomer($customer)->getJson('/api/customer/vouchers?status=bogus_status');
     $res->assertStatus(422)
         ->assertJson([
             'success' => false,
@@ -449,7 +457,7 @@ test('invalid query parameters return 422 with proper JSON error format', functi
         ])
         ->assertJsonValidationErrors(['status']);
 
-    $res2 = $this->actingAs($customer, 'web')->getJson('/api/customer/vouchers?per_page=999');
+    $res2 = actingAsCustomer($customer)->getJson('/api/customer/vouchers?per_page=999');
     $res2->assertStatus(422)
         ->assertJsonValidationErrors(['per_page']);
 });
@@ -473,7 +481,7 @@ test('get single voucher returns 200 with detailed reward snapshot', function ()
         'expires_at' => now()->addDays(14),
     ]);
 
-    $res = $this->actingAs($customer, 'web')->getJson("/api/customer/vouchers/{$voucher->id}");
+    $res = actingAsCustomer($customer)->getJson("/api/customer/vouchers/{$voucher->id}");
     $res->assertStatus(200)
         ->assertJson([
             'success' => true,
@@ -517,7 +525,7 @@ test('single voucher endpoint returns 404 for non-existent or other customer vou
     ]);
 
     // Unknown voucher
-    $this->actingAs($customerA, 'web')->getJson('/api/customer/vouchers/999999')
+    actingAsCustomer($customerA)->getJson('/api/customer/vouchers/999999')
         ->assertStatus(404)
         ->assertJson([
             'success' => false,
@@ -525,7 +533,7 @@ test('single voucher endpoint returns 404 for non-existent or other customer vou
         ]);
 
     // Customer A tries to access Customer B's voucher -> 404 (never 403)
-    $this->actingAs($customerA, 'web')->getJson("/api/customer/vouchers/{$voucherB->id}")
+    actingAsCustomer($customerA)->getJson("/api/customer/vouchers/{$voucherB->id}")
         ->assertStatus(404)
         ->assertJson([
             'success' => false,
@@ -557,7 +565,7 @@ test('response does not expose internal sensitive or staff fields', function () 
         'redeemed_at' => now()->subDay(),
     ]);
 
-    $res = $this->actingAs($customer, 'web')->getJson("/api/customer/vouchers/{$voucher->id}");
+    $res = actingAsCustomer($customer)->getJson("/api/customer/vouchers/{$voucher->id}");
     $res->assertStatus(200);
 
     $voucherData = $res->json('data.voucher');

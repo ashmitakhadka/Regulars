@@ -42,7 +42,7 @@ test('get profile returns authenticated customer data with member_since', functi
 
     $expectedDate = $createdAt->copy()->setTimezone('Asia/Kathmandu')->format('Y-m-d');
 
-    $response = $this->actingAs($customer, 'web')->getJson('/api/customer/profile');
+    $response = actingAsCustomer($customer)->getJson('/api/customer/profile');
 
     $response->assertStatus(200)
         ->assertJson([
@@ -67,7 +67,7 @@ test('profile response contains only id, name, email, phone, customer_code, memb
         'email_verified_at' => now(),
     ]);
 
-    $response = $this->actingAs($customer, 'web')->getJson('/api/customer/profile');
+    $response = actingAsCustomer($customer)->getJson('/api/customer/profile');
 
     $response->assertStatus(200);
     $data = $response->json('data');
@@ -89,7 +89,7 @@ test('profile response contains only id, name, email, phone, customer_code, memb
 test('update name works and trims and collapses repeated inner spaces', function () {
     $customer = createTestCustomer(['name' => 'Old Name']);
 
-    $response = $this->actingAs($customer, 'web')->patchJson('/api/customer/profile', [
+    $response = actingAsCustomer($customer)->patchJson('/api/customer/profile', [
         'name' => '   Aayush    Kumar     Sharma   ',
         'phone' => $customer->phone,
     ]);
@@ -111,7 +111,7 @@ test('update name works and trims and collapses repeated inner spaces', function
 test('update phone works and is saved normalized', function () {
     $customer = createTestCustomer(['phone' => '9811111111']);
 
-    $response = $this->actingAs($customer, 'web')->patchJson('/api/customer/profile', [
+    $response = actingAsCustomer($customer)->patchJson('/api/customer/profile', [
         'name' => $customer->name,
         'phone' => '9841234567',
     ]);
@@ -131,7 +131,7 @@ test('update phone works and is saved normalized', function () {
 test('phone with spaces, dashes, or +977 is accepted and normalized', function () {
     $customer = createTestCustomer(['phone' => '9811111111']);
 
-    $response = $this->actingAs($customer, 'web')->patchJson('/api/customer/profile', [
+    $response = actingAsCustomer($customer)->patchJson('/api/customer/profile', [
         'name' => $customer->name,
         'phone' => '+977-98 12-345 678',
     ]);
@@ -151,7 +151,7 @@ test('phone with spaces, dashes, or +977 is accepted and normalized', function (
 test('invalid phone returns 422 validation error', function () {
     $customer = createTestCustomer();
 
-    $response = $this->actingAs($customer, 'web')->patchJson('/api/customer/profile', [
+    $response = actingAsCustomer($customer)->patchJson('/api/customer/profile', [
         'name' => 'Valid Name',
         'phone' => '1234567890',
     ]);
@@ -167,7 +167,7 @@ test('phone used by another user returns 422', function () {
     $otherCustomer = createTestCustomer(['phone' => '9844444444']);
     $myCustomer = createTestCustomer(['phone' => '9855555555']);
 
-    $response = $this->actingAs($myCustomer, 'web')->patchJson('/api/customer/profile', [
+    $response = actingAsCustomer($myCustomer)->patchJson('/api/customer/profile', [
         'name' => $myCustomer->name,
         'phone' => '9844444444',
     ]);
@@ -188,7 +188,7 @@ test('submitting same values again succeeds without phone already taken error', 
         'phone' => '9866666666',
     ]);
 
-    $response = $this->actingAs($customer, 'web')->patchJson('/api/customer/profile', [
+    $response = actingAsCustomer($customer)->patchJson('/api/customer/profile', [
         'name' => 'Same Name',
         'phone' => '9866666666',
     ]);
@@ -213,7 +213,7 @@ test('extra fields are completely ignored and unchanged in database', function (
     ]);
     $originalPassword = $customer->password;
 
-    $response = $this->actingAs($customer, 'web')->patchJson('/api/customer/profile', [
+    $response = actingAsCustomer($customer)->patchJson('/api/customer/profile', [
         'name' => 'Updated Name',
         'phone' => '9877777777',
         'email' => 'hacked@example.com',
@@ -237,7 +237,7 @@ test('extra fields are completely ignored and unchanged in database', function (
 test('empty name or whitespace only returns 422', function () {
     $customer = createTestCustomer();
 
-    $response = $this->actingAs($customer, 'web')->patchJson('/api/customer/profile', [
+    $response = actingAsCustomer($customer)->patchJson('/api/customer/profile', [
         'name' => '    ',
         'phone' => $customer->phone,
     ]);
@@ -252,7 +252,7 @@ test('empty name or whitespace only returns 422', function () {
 test('customer code never changes when updating profile', function () {
     $customer = createTestCustomer(['customer_code' => 'RG-UNCHANGED']);
 
-    $response = $this->actingAs($customer, 'web')->patchJson('/api/customer/profile', [
+    $response = actingAsCustomer($customer)->patchJson('/api/customer/profile', [
         'name' => 'Brand New Name',
         'phone' => '9899999999',
     ]);
@@ -262,7 +262,7 @@ test('customer code never changes when updating profile', function () {
     expect($customer->customer_code)->toBe('RG-UNCHANGED');
 });
 
-test('merchant user receives 403 forbidden on profile endpoints', function () {
+test('merchant user bound directly to customer guard receives 403 forbidden on profile endpoints', function () {
     $owner = User::create([
         'name' => 'Merchant Owner',
         'email' => 'merchant_' . uniqid() . '@example.com',
@@ -270,16 +270,36 @@ test('merchant user receives 403 forbidden on profile endpoints', function () {
         'role' => 'merchant',
     ]);
 
-    $this->actingAs($owner, 'web')
+    $this->actingAs($owner, 'customer')
         ->getJson('/api/customer/profile')
         ->assertStatus(403);
 
-    $this->actingAs($owner, 'web')
+    $this->actingAs($owner, 'customer')
         ->patchJson('/api/customer/profile', [
             'name' => 'Merchant Trying Update',
             'phone' => '9812345678',
         ])
         ->assertStatus(403);
+});
+
+test('merchant-only session receives 401 on profile endpoints', function () {
+    $owner = User::create([
+        'name' => 'Merchant Owner',
+        'email' => 'merchant_only_' . uniqid() . '@example.com',
+        'password' => bcrypt('Password123!'),
+        'role' => 'merchant',
+    ]);
+
+    $this->actingAs($owner, 'merchant')
+        ->getJson('/api/customer/profile')
+        ->assertStatus(401);
+
+    $this->actingAs($owner, 'merchant')
+        ->patchJson('/api/customer/profile', [
+            'name' => 'Merchant Trying Update',
+            'phone' => '9812345678',
+        ])
+        ->assertStatus(401);
 });
 
 test('unauthenticated user receives 401 on profile endpoints', function () {
@@ -295,13 +315,13 @@ test('customer me endpoint still works and shows updated name after profile upda
     $customer = createTestCustomer(['name' => 'Original Me Name']);
 
     // Update via profile endpoint
-    $this->actingAs($customer, 'web')->patchJson('/api/customer/profile', [
+    actingAsCustomer($customer)->patchJson('/api/customer/profile', [
         'name' => 'New Me Name',
         'phone' => $customer->phone,
     ])->assertStatus(200);
 
     // Fetch via me endpoint
-    $meResponse = $this->actingAs($customer, 'web')->getJson('/api/customer/me');
+    $meResponse = actingAsCustomer($customer)->getJson('/api/customer/me');
 
     $meResponse->assertStatus(200)
         ->assertJson([
