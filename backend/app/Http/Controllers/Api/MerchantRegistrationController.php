@@ -12,6 +12,9 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Password;
+use Illuminate\Validation\ValidationException;
+
 
 class MerchantRegistrationController extends Controller
 {
@@ -116,5 +119,76 @@ public function logout(Request $request)
         'success' => true,
         'message' => 'Merchant logged out successfully.',
     ]);
+}
+
+
+public function forgotPassword(Request $request)
+{
+    $request->validate([
+        'email' => 'required|email',
+    ]);
+
+    $merchant = User::where('email', $request->email)
+        ->where('role', 'merchant')
+        ->first();
+
+    // Return a generic response if the merchant doesn't exist
+    if (!$merchant) {
+        return response()->json([
+            'message' => 'If the account exists, a password reset link will be sent.'
+        ]);
+    }
+
+    // Send password reset email
+    $status = Password::broker('users')->sendResetLink([
+        'email' => $request->email,
+    ]);
+
+    if ($status === Password::RESET_THROTTLED) {
+        return response()->json([
+            'message' => 'Please wait before requesting another reset link.'
+        ], 429);
+    }
+
+    return response()->json([
+        'message' => 'If the account exists, a password reset link will be sent.'
+    ]);
+}
+
+
+public function resetPassword(Request $request)
+{
+    $request->validate([
+        'token' => 'required',
+        'email' => 'required|email',
+        'password' => 'required|string|min:8|confirmed',
+    ]);
+
+    $status = Password::broker('users')->reset(
+        $request->only('email', 'password', 'password_confirmation', 'token'),
+
+        function ($user) use ($request) {
+
+            if ($user->role !== 'merchant') {
+                throw ValidationException::withMessages([
+                    'email' => ['This reset link is not valid for a merchant account.'],
+                ]);
+            }
+
+            $user->password = $request->password;
+            $user->setRememberToken(Str::random(60));
+            $user->save();
+        }
+    );
+
+    if ($status === Password::PASSWORD_RESET) {
+        return response()->json([
+            'message' => 'Your password has been reset successfully.'
+        ]);
+    }
+
+    return response()->json([
+        'message' => 'Invalid or expired password reset link.'
+    ], 400);
 }
 }

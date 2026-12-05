@@ -14,6 +14,10 @@ use App\Http\Controllers\Api\MerchantVoucherController;
 Route::post('/register/merchant', [MerchantRegistrationController::class, 'store']);
 Route::post('/login/merchant', [MerchantRegistrationController::class, 'login']);
 
+// Merchant Password Reset
+Route::post('/merchant/forgot-password', [MerchantRegistrationController::class, 'forgotPassword']);
+Route::post('/merchant/reset-password', [MerchantRegistrationController::class, 'resetPassword']);
+
 Route::middleware('auth:merchant')->group(function () {
     Route::get('/merchant/me',[MerchantDashboardController::class, 'me']);
     Route::put('/merchant/me',[MerchantDashboardController::class, 'updateMe']);
@@ -55,6 +59,8 @@ Route::middleware('auth:merchant')->group(function () {
     Route::get('/merchant/vouchers/stats',   [MerchantVoucherController::class, 'stats']);
     Route::get('/merchant/vouchers',         [MerchantVoucherController::class, 'index']);
     Route::post('/merchant/vouchers/redeem', [MerchantVoucherController::class, 'redeemVoucher']);
+
+   
 
 });
 
