@@ -1,4 +1,5 @@
 import { Link, useSearchParams } from "react-router-dom";
+import { BackButton } from "./BackButton";
 import { Logo } from "./Logo";
 import { OptionCard } from "./OptionCard";
 import { getSafeRedirect } from "../../lib/safeRedirect";
@@ -26,7 +27,11 @@ export const AuthChoiceLayout = ({
     : footerLinkTo;
 
   return (
-    <div className="min-h-screen bg-white flex flex-col items-center justify-center px-4 py-12">
+    <div className="min-h-screen bg-white relative flex flex-col items-center justify-center px-4 pt-16 pb-12 sm:py-12">
+      <div className="absolute top-4 left-4 sm:top-8 sm:left-8">
+        <BackButton to="/" size="xs" ariaLabel="Back to home" />
+      </div>
+
       <div className="w-full max-w-2xl text-center">
         <div className="mb-6 flex justify-center">
           <Logo size="lg" to="/" />

@@ -3,6 +3,7 @@ import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   Button,
   BackButton,
+  GhostBackButton,
   Logo,
   Card,
   Input,
@@ -120,6 +121,8 @@ export const UIPreview = () => {
             </Button>
             <BackButton to="/ui-preview" size="xs" iconOnly />
             <BackButton to="/ui-preview" size="xs" />
+            <GhostBackButton to="/ui-preview" iconOnly />
+            <GhostBackButton to="/ui-preview" />
           </div>
         </div>
 

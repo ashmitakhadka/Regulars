@@ -4,6 +4,7 @@ import { useCustomerAuth } from "../../auth/CustomerAuthContext";
 import { Card } from "../../components/ui/Card";
 import { Input } from "../../components/ui/Input";
 import { Button } from "../../components/ui/Button";
+import { GhostBackButton } from "../../components/ui/GhostBackButton";
 import { Logo } from "../../components/ui/Logo";
 import { getSafeRedirect } from "../../lib/safeRedirect";
 import { customerLoginSchema } from "../../lib/customerAuthSchema";
@@ -102,7 +103,17 @@ export const Login = () => {
 
         <Card padding="p-8" className="w-full max-w-md rounded-2xl bg-white shadow-lg text-left">
           <div className="mb-8 text-center">
-            <h1 className="text-3xl font-bold text-[#23140c]">Welcome Back!</h1>
+            <div className="relative flex items-center justify-center">
+              <GhostBackButton
+                to="/sign-in"
+                iconOnly
+                ariaLabel="Back to sign in"
+                className="absolute left-0"
+              />
+              <h1 className="px-10 text-2xl sm:text-3xl font-bold text-[#23140c]">
+                Welcome Back!
+              </h1>
+            </div>
             <p className="mt-2 text-sm text-gray-500">
               Log in to access your cards, streaks, and vouchers.
             </p>

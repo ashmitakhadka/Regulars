@@ -7,6 +7,7 @@ import api from "../../services/api";
 import toast from "react-hot-toast";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faEye, faEyeSlash } from "@fortawesome/free-solid-svg-icons";
+import { GhostBackButton } from "../../components/ui/GhostBackButton";
 import { Logo } from "../../components/ui/Logo";
 
 export const MerchantRegistration = () => {
@@ -117,9 +118,17 @@ export const MerchantRegistration = () => {
         {/* Right Section */}
         <section className="p-6 sm:p-8">
           <div className="mb-5">
-            <p className="mb-2 text-sm font-semibold text-[#91040C]">
-              MERCHANT REGISTRATION
-            </p>
+            <div className="mb-2 flex items-center gap-1.5">
+              <GhostBackButton
+                to="/sign-up"
+                iconOnly
+                ariaLabel="Back to sign up"
+                className="-ml-2"
+              />
+              <p className="text-sm font-semibold text-[#91040C]">
+                MERCHANT REGISTRATION
+              </p>
+            </div>
 
             <h2 className="text-3xl font-bold text-[#23140C]">
               Create your account
@@ -146,11 +155,10 @@ export const MerchantRegistration = () => {
 
             <div className="flex flex-1 items-center gap-3">
               <div
-                className={`flex h-9 w-9 items-center justify-center rounded-full text-sm font-bold ${
-                  step === 2
-                    ? "bg-[#91040C] text-white"
-                    : "bg-[#F4F0EA] text-[#77716D]"
-                }`}
+                className={`flex h-9 w-9 items-center justify-center rounded-full text-sm font-bold ${step === 2
+                  ? "bg-[#91040C] text-white"
+                  : "bg-[#F4F0EA] text-[#77716D]"
+                  }`}
               >
                 2
               </div>
