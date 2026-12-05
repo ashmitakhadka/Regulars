@@ -1,5 +1,5 @@
 info:
-  name: 11 Error - Merchant Forbidden (403)
+  name: 11 Error - Merchant Only Session (401)
   type: http
   seq: 11
 

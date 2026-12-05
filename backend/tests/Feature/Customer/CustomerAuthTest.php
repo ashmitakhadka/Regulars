@@ -54,7 +54,7 @@ test('customer registers successfully with role customer, customer code, and nor
     $user = User::find($data['id']);
     expect($user->role)->toBe('customer')
         ->and($user->phone)->toBe('9812345678')
-        ->and(Auth::guard('web')->id())->toBe($user->id);
+        ->and(Auth::guard('customer')->id())->toBe($user->id);
 });
 
 test('passwords are hashed exactly once and user can log in after registration and logout', function () {
@@ -251,7 +251,7 @@ test('customer logs in successfully with valid credentials', function () {
             ],
         ]);
 
-    expect(Auth::guard('web')->id())->toBe($user->id);
+    expect(Auth::guard('customer')->id())->toBe($user->id);
 });
 
 test('login fails with wrong password and returns vague 401 error', function () {
@@ -337,7 +337,7 @@ test('customer me endpoint returns customer profile when authenticated', functio
         'role' => 'customer',
     ]);
 
-    $response = $this->actingAs($user, 'web')->getJson('/api/customer/me');
+    $response = actingAsCustomer($user)->getJson('/api/customer/me');
 
     $response->assertStatus(200)
         ->assertJson([
@@ -353,7 +353,7 @@ test('customer me endpoint returns customer profile when authenticated', functio
         ]);
 });
 
-test('merchant user receives 403 forbidden when accessing customer me endpoint', function () {
+test('merchant user bound directly to customer guard receives 403 forbidden when accessing customer me endpoint', function () {
     $merchantUser = User::create([
         'name' => 'Merchant Test',
         'email' => 'merchant_forbidden_' . uniqid() . '@example.com',
@@ -361,13 +361,26 @@ test('merchant user receives 403 forbidden when accessing customer me endpoint',
         'role' => 'merchant',
     ]);
 
-    $response = $this->actingAs($merchantUser, 'web')->getJson('/api/customer/me');
+    $response = $this->actingAs($merchantUser, 'customer')->getJson('/api/customer/me');
 
     $response->assertStatus(403)
         ->assertJson([
             'success' => false,
             'message' => 'Forbidden. Customer access only.',
         ]);
+});
+
+test('merchant-only session receives 401 unauthenticated when accessing customer me endpoint', function () {
+    $merchantUser = User::create([
+        'name' => 'Merchant Test',
+        'email' => 'merchant_only_' . uniqid() . '@example.com',
+        'password' => 'secret1234',
+        'role' => 'merchant',
+    ]);
+
+    $response = $this->actingAs($merchantUser, 'merchant')->getJson('/api/customer/me');
+
+    $response->assertStatus(401);
 });
 
 test('customer logout terminates active session', function () {
@@ -379,7 +392,7 @@ test('customer logout terminates active session', function () {
         'role' => 'customer',
     ]);
 
-    $this->actingAs($user, 'web');
+    actingAsCustomer($user);
 
     $logoutResponse = $this->postJson('/api/logout/customer');
     $logoutResponse->assertStatus(200)
@@ -388,5 +401,5 @@ test('customer logout terminates active session', function () {
             'message' => 'Customer logged out successfully.',
         ]);
 
-    expect(Auth::guard('web')->check())->toBeFalse();
+    expect(Auth::guard('customer')->check())->toBeFalse();
 });

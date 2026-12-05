@@ -41,7 +41,7 @@ test('superadmin can log in successfully and receives admin profile', function (
             'message' => 'Admin logged in successfully.',
         ]);
 
-    $this->assertAuthenticatedAs($admin);
+    $this->assertAuthenticatedAs($admin, 'superadmin');
 });
 
 test('customer account cannot log in as admin and gets vague 401', function () {
@@ -64,7 +64,7 @@ test('customer account cannot log in as admin and gets vague 401', function () {
             'message' => 'Email or password is incorrect.',
         ]);
 
-    $this->assertGuest();
+    $this->assertGuest('superadmin');
 });
 
 test('merchant account cannot log in as admin and gets vague 401', function () {
@@ -86,7 +86,7 @@ test('merchant account cannot log in as admin and gets vague 401', function () {
             'message' => 'Email or password is incorrect.',
         ]);
 
-    $this->assertGuest();
+    $this->assertGuest('superadmin');
 });
 
 test('wrong password for admin returns vague 401', function () {
@@ -108,7 +108,7 @@ test('wrong password for admin returns vague 401', function () {
             'message' => 'Email or password is incorrect.',
         ]);
 
-    $this->assertGuest();
+    $this->assertGuest('superadmin');
 });
 
 test('admin login is rate limited to 5 attempts per minute', function () {
@@ -142,7 +142,7 @@ test('get me returns authenticated admin profile', function () {
         'role' => 'superadmin',
     ]);
 
-    $this->actingAs($admin)
+    actingAsAdmin($admin)
         ->getJson('/api/admin/me')
         ->assertStatus(200)
         ->assertJson([
@@ -164,7 +164,7 @@ test('admin logout terminates session', function () {
         'role' => 'superadmin',
     ]);
 
-    $this->actingAs($admin)
+    actingAsAdmin($admin)
         ->postJson('/api/logout/admin')
         ->assertStatus(200)
         ->assertJson([
@@ -172,7 +172,7 @@ test('admin logout terminates session', function () {
             'message' => 'Admin logged out successfully.',
         ]);
 
-    expect(Auth::guard('web')->check())->toBeFalse();
+    expect(Auth::guard('superadmin')->check())->toBeFalse();
 });
 
 test('admin login success and failure log audit events', function () {

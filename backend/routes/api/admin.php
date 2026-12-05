@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\Route;
 Route::post('/login/admin', [AdminAuthController::class, 'login']);
 
 // Protected Superadmin Routes
-Route::middleware(['auth:sanctum', 'admin', 'throttle:60,1'])->group(function () {
+Route::middleware(['auth:superadmin', 'admin', 'throttle:60,1'])->group(function () {
     Route::post('/logout/admin', [AdminAuthController::class, 'logout']);
     Route::get('/admin/me', [AdminAuthController::class, 'me']);
 

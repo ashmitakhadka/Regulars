@@ -48,3 +48,13 @@ function something()
 {
     // ..
 }
+
+function actingAsCustomer(\App\Models\User $user)
+{
+    return test()->actingAs($user, 'customer');
+}
+
+function actingAsAdmin(\App\Models\User $user)
+{
+    return test()->actingAs($user, 'superadmin');
+}
