@@ -7,6 +7,7 @@ export { Spinner } from "./Spinner";
 export { EmptyState } from "./EmptyState";
 export { ErrorState } from "./ErrorState";
 export { default as BackButton } from "./BackButton";
+export { default as GhostBackButton } from "./GhostBackButton";
 export { TabBar } from "./TabBar";
 export { CopyButton } from "./CopyButton";
 export { Alert } from "./Alert";
