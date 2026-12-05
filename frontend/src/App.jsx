@@ -47,6 +47,7 @@ import { CustomerDetails } from "./pages/merchant/CustomerDetails";
 import { Vouchers as MerchantVouchers } from "./pages/merchant/Vouchers";
 import MerchantQrCode from "./components/merchant/MerchantQrCode";
 import Settings from "./pages/merchant/Settings";
+import { ForgotPassword } from "./pages/merchantAuth/forgotPassword";
 
 const MerchantProtectedRoute = ({ children }) => {
   const { user, merchant, loading } = useAuth();
@@ -112,7 +113,10 @@ const router = createBrowserRouter([
           { path: "/wallet/:cardId", element: <CardDetail /> },
           { path: "/businesses", element: <Businesses /> },
           { path: "/businesses/:slug", element: <BusinessDetail /> },
-          { path: "/businesses/:slug/programs/:id", element: <ProgramDetail /> },
+          {
+            path: "/businesses/:slug/programs/:id",
+            element: <ProgramDetail />,
+          },
           { path: "/vouchers", element: <Vouchers /> },
           { path: "/vouchers/:id", element: <VoucherDetail /> },
           { path: "/profile", element: <Profile /> },
@@ -123,6 +127,7 @@ const router = createBrowserRouter([
 
   { path: "/merchant/register", element: <MerchantRegistration /> },
   { path: "/merchant/login", element: <MerchantLogin /> },
+  { path: "/merchant/forgot-password", element: <ForgotPassword /> },
 
   {
     path: "/merchant/dashboard",
