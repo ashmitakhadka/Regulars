@@ -60,6 +60,20 @@ export function AuthProvider({ children }) {
     return data;
   };
 
+  // Send merchant password reset link.
+  const forgotPassword = async (email) => {
+    const { data } = await api.post("/merchant/forgot-password", {
+      email,
+    });
+
+    return data;
+  };
+
+  // Reset merchant password.
+  const resetPassword = async (payload) => {
+    const { data } = await api.post("/merchant/reset-password", payload);
+    return data;
+  };
   // Merchant logout.
   const logout = async () => {
     try {
@@ -81,6 +95,8 @@ export function AuthProvider({ children }) {
         login,
         register,
         logout,
+        forgotPassword,
+        resetPassword,
       }}
     >
       {children}

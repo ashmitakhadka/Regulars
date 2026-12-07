@@ -12,6 +12,7 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Laravel\Sanctum\HasApiTokens;
+use Illuminate\Auth\Notifications\ResetPassword;
 
 #[Fillable(['name', 'email', 'password', 'role', 'customer_code', 'phone'])]
 #[Hidden(['password', 'remember_token'])]
@@ -51,5 +52,9 @@ public function targetedOffers(): HasMany
 public function stampCards(): HasMany
 {
     return $this->hasMany(StampCard::class, 'customer_id');
+}
+public function sendPasswordResetNotification($token): void
+{
+    $this->notify(new ResetPassword($token));
 }
 }

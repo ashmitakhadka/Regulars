@@ -77,78 +77,87 @@ export const MerchantLogin = () => {
             </p>
           </div>
 
-        {/* Login Form */}
-        <form onSubmit={handleSubmit(handleLogin)} className="space-y-5">
-          {/* Email */}
-          <div>
-            <label className="mb-2 block font-medium text-[#23140c]">
-              Email Address
-            </label>
+          {/* Login Form */}
+          <form onSubmit={handleSubmit(handleLogin)} className="space-y-5">
+            {/* Email */}
+            <div>
+              <label className="mb-2 block font-medium text-[#23140c]">
+                Email Address
+              </label>
 
-            <input
-              type="email"
-              placeholder="Enter your email"
-              {...register("email")}
-              className="w-full rounded-lg border border-gray-300 px-4 py-3 outline-none focus:border-[#91040c]"
-            />
-
-            {errors.email && (
-              <p className="mt-1 text-sm text-red-600">
-                {errors.email.message}
-              </p>
-            )}
-          </div>
-
-          {/* Password */}
-          <div>
-            <label className="mb-2 block font-medium text-[#23140c]">
-              Password
-            </label>
-
-            <div className="relative">
               <input
-                type={showPassword ? "text" : "password"}
-                placeholder="Enter your password"
-                {...register("password")}
-                className="w-full rounded-lg border border-gray-300 px-4 py-3 pr-12 outline-none focus:border-[#91040c]"
+                type="email"
+                placeholder="Enter your email"
+                {...register("email")}
+                className="w-full rounded-lg border border-gray-300 px-4 py-3 outline-none focus:border-[#91040c]"
               />
 
-              <button
-                type="button"
-                onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-500 hover:text-[#91040c]"
-              >
-                <FontAwesomeIcon icon={showPassword ? faEye : faEyeSlash} />
-              </button>
+              {errors.email && (
+                <p className="mt-1 text-sm text-red-600">
+                  {errors.email.message}
+                </p>
+              )}
             </div>
 
-            {errors.password && (
-              <p className="mt-1 text-sm text-red-600">
-                {errors.password.message}
-              </p>
-            )}
-          </div>
+            {/* Password */}
+            <div>
+              <label className="mb-2 block font-medium text-[#23140c]">
+                Password
+              </label>
 
-          {/* Submit Button */}
-          <button
-            type="submit"
-            disabled={isSubmitting}
-            className="w-full rounded-lg bg-[#91040c] py-3 font-semibold text-white transition hover:bg-[#72030a] disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {isSubmitting ? "Logging in..." : "Login"}
-          </button>
-        </form>
+              <div className="relative">
+                <input
+                  type={showPassword ? "text" : "password"}
+                  placeholder="Enter your password"
+                  {...register("password")}
+                  className="w-full rounded-lg border border-gray-300 px-4 py-3 pr-12 outline-none focus:border-[#91040c]"
+                />
 
-        {/* Registration Link */}
-        <p className="mt-6 text-center text-sm text-gray-600">
-          Don't have a merchant account?{" "}
-          <Link
-            to="/merchant/register"
-            className="font-semibold text-[#91040c] hover:underline"
-          >
-            Register here
-          </Link>
-        </p>
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-500 hover:text-[#91040c]"
+                >
+                  <FontAwesomeIcon icon={showPassword ? faEye : faEyeSlash} />
+                </button>
+              </div>
+
+              {errors.password && (
+                <p className="mt-1 text-sm text-red-600">
+                  {errors.password.message}
+                </p>
+              )}
+
+              <div className="mt-2 text-right">
+                <Link
+                  to="/merchant/forgot-password"
+                  className="text-sm font-semibold text-[#91040c] hover:underline"
+                >
+                  Forgot Password?
+                </Link>
+              </div>
+            </div>
+
+            {/* Submit Button */}
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              className="w-full rounded-lg bg-[#91040c] py-3 font-semibold text-white transition hover:bg-[#72030a] disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {isSubmitting ? "Logging in..." : "Login"}
+            </button>
+          </form>
+
+          {/* Registration Link */}
+          <p className="mt-6 text-center text-sm text-gray-600">
+            Don't have a merchant account?{" "}
+            <Link
+              to="/merchant/register"
+              className="font-semibold text-[#91040c] hover:underline"
+            >
+              Register here
+            </Link>
+          </p>
         </div>
       </div>
     </div>
