@@ -3,10 +3,12 @@
 namespace Database\Seeders;
 
 use App\Models\EarningRule;
+use App\Models\EarningRuleProduct;
 use App\Models\LoyaltyProgram;
 use App\Models\LoyaltyProgramVersion;
 use App\Models\Merchant;
 use App\Models\MerchantQrCode;
+use App\Models\Product;
 use App\Models\Reward;
 use App\Models\StampCard;
 use App\Models\StampTransaction;
@@ -174,6 +176,7 @@ class CustomerDemoSeeder extends Seeder
                 [
                     'status' => 'active',
                     'effective_at' => Carbon::now($timezone)->subMonths(2),
+                    'issues_voucher' => true,
                 ]
             );
             $seededVersions[$data['slug']] = $version;
@@ -514,5 +517,291 @@ class CustomerDemoSeeder extends Seeder
                 'status' => 'archived',
             ]
         );
+
+        // -------------------------------------------------------------
+        // 7. Purchase-Based Demo Program (Flat spend threshold, rewards.stamps_required = 5)
+        // -------------------------------------------------------------
+        $bookOwner = User::updateOrCreate(
+            ['email' => 'thamel-books@example.com'],
+            [
+                'name' => 'Prakash Gurung',
+                'password' => Hash::make('secret123'),
+                'role' => 'merchant',
+                'email_verified_at' => now(),
+            ]
+        );
+
+        $bookMerchant = Merchant::updateOrCreate(
+            ['slug' => 'thamel-bookshop'],
+            [
+                'user_id' => $bookOwner->id,
+                'business_name' => 'Thamel Bookshop',
+                'category' => 'bookstore',
+                'description' => 'Independent bookshop with Himalayan literature, stationery, and cozy reading corners.',
+                'phone' => '9851000006',
+                'address' => 'Thamel, Kathmandu',
+                'timezone' => $timezone,
+                'currency' => 'NPR',
+                'status' => 'active',
+                'is_pro' => true,
+            ]
+        );
+
+        MerchantQrCode::updateOrCreate(
+            ['merchant_id' => $bookMerchant->id, 'type' => 'permanent'],
+            [
+                'token_hash' => hash('sha256', 'permanent-qr-thamel-bookshop'),
+                'is_active' => true,
+                'expires_at' => null,
+                'last_refreshed_at' => now(),
+            ]
+        );
+
+        $purchaseProgram = LoyaltyProgram::updateOrCreate(
+            ['merchant_id' => $bookMerchant->id, 'name' => 'Bookworm Purchase Card'],
+            [
+                'description' => 'Earn 1 stamp per purchase of Rs. 500 or more. Collect 5 stamps for a book voucher.',
+                'status' => 'active',
+            ]
+        );
+
+        $purchaseVersion = LoyaltyProgramVersion::updateOrCreate(
+            ['loyalty_program_id' => $purchaseProgram->id, 'version_number' => 1],
+            [
+                'status' => 'active',
+                'effective_at' => Carbon::now($timezone)->subMonth(),
+                'issues_voucher' => true,
+            ]
+        );
+
+        EarningRule::updateOrCreate(
+            ['program_version_id' => $purchaseVersion->id],
+            [
+                'earning_type' => 'purchase',
+                'threshold' => 500.00,
+                'stamps_awarded' => 1,
+                'daily_stamp_limit' => 2,
+            ]
+        );
+
+        Reward::updateOrCreate(
+            ['program_version_id' => $purchaseVersion->id],
+            [
+                'title' => 'Rs. 300 Book Voucher',
+                'description' => 'Redeemable on any fiction, non-fiction, or stationery purchase.',
+                'reward_type' => 'discount',
+                'reward_value' => 300.00,
+                'stamps_required' => 5,
+                'voucher_validity_days' => 30,
+            ]
+        );
+
+        UserMerchantStat::updateOrCreate(
+            ['customer_id' => $customer->id, 'merchant_id' => $bookMerchant->id],
+            [
+                'current_streak' => 2,
+                'longest_streak' => 3,
+                'last_qualifying_visit_date' => $yesterdayNepal,
+            ]
+        );
+
+        $purchaseCard = StampCard::updateOrCreate(
+            [
+                'customer_id' => $customer->id,
+                'loyalty_program_id' => $purchaseProgram->id,
+                'status' => 'active',
+            ],
+            [
+                'program_version_id' => $purchaseVersion->id,
+                'stamps_earned' => 3,
+                'started_at' => Carbon::now($timezone)->subDays(12),
+                'completed_at' => null,
+            ]
+        );
+
+        StampTransaction::where('stamp_card_id', $purchaseCard->id)->delete();
+        for ($i = 1; $i <= 3; $i++) {
+            StampTransaction::create([
+                'stamp_card_id' => $purchaseCard->id,
+                'program_version_id' => $purchaseVersion->id,
+                'source_type' => 'merchant_award',
+                'source_id' => 1000 + $i,
+                'stamps_awarded' => 1,
+                'created_at' => Carbon::now($timezone)->subDays(4 - $i),
+            ]);
+        }
+
+        // -------------------------------------------------------------
+        // 8. Quantity-Based Demo Program (Two products at different progress)
+        // -------------------------------------------------------------
+        $bakeryOwner = User::updateOrCreate(
+            ['email' => 'boudha-bakery@example.com'],
+            [
+                'name' => 'Pemba Sherpa',
+                'password' => Hash::make('secret123'),
+                'role' => 'merchant',
+                'email_verified_at' => now(),
+            ]
+        );
+
+        $bakeryMerchant = Merchant::updateOrCreate(
+            ['slug' => 'boudha-bakery'],
+            [
+                'user_id' => $bakeryOwner->id,
+                'business_name' => 'Boudha Bakery & Tea',
+                'category' => 'cafe',
+                'description' => 'Freshly baked Tibetan bread, almond croissants, and artisanal espresso near Boudhanath.',
+                'phone' => '9851000007',
+                'address' => 'Boudha, Kathmandu',
+                'timezone' => $timezone,
+                'currency' => 'NPR',
+                'status' => 'active',
+                'is_pro' => true,
+            ]
+        );
+
+        MerchantQrCode::updateOrCreate(
+            ['merchant_id' => $bakeryMerchant->id, 'type' => 'permanent'],
+            [
+                'token_hash' => hash('sha256', 'permanent-qr-boudha-bakery'),
+                'is_active' => true,
+                'expires_at' => null,
+                'last_refreshed_at' => now(),
+            ]
+        );
+
+        $quantityProgram = LoyaltyProgram::updateOrCreate(
+            ['merchant_id' => $bakeryMerchant->id, 'name' => 'Bakery Treats Combo'],
+            [
+                'description' => 'Collect product stamps on your favorite drinks and pastries for repeating freebies.',
+                'status' => 'active',
+            ]
+        );
+
+        $quantityVersion = LoyaltyProgramVersion::updateOrCreate(
+            ['loyalty_program_id' => $quantityProgram->id, 'version_number' => 1],
+            [
+                'status' => 'active',
+                'effective_at' => Carbon::now($timezone)->subMonth(),
+                'issues_voucher' => true,
+            ]
+        );
+
+        $quantityRule = EarningRule::updateOrCreate(
+            ['program_version_id' => $quantityVersion->id],
+            [
+                'earning_type' => 'quantity',
+                'threshold' => null,
+                'stamps_awarded' => 1,
+                'daily_stamp_limit' => 10,
+            ]
+        );
+
+        $espressoProduct = Product::updateOrCreate(
+            ['merchant_id' => $bakeryMerchant->id, 'name' => 'Artisan Espresso'],
+            [
+                'description' => 'Double-shot Nepali Arabica espresso.',
+                'price' => 220.00,
+                'status' => 'active',
+            ]
+        );
+
+        $croissantProduct = Product::updateOrCreate(
+            ['merchant_id' => $bakeryMerchant->id, 'name' => 'Almond Croissant'],
+            [
+                'description' => 'Flaky butter croissant topped with toasted almonds.',
+                'price' => 190.00,
+                'status' => 'active',
+            ]
+        );
+
+        $espressoRuleProduct = EarningRuleProduct::updateOrCreate(
+            ['earning_rule_id' => $quantityRule->id, 'product_id' => $espressoProduct->id],
+            ['quantity_required' => 5]
+        );
+
+        $croissantRuleProduct = EarningRuleProduct::updateOrCreate(
+            ['earning_rule_id' => $quantityRule->id, 'product_id' => $croissantProduct->id],
+            ['quantity_required' => 4]
+        );
+
+        Reward::updateOrCreate(
+            ['earning_rule_product_id' => $espressoRuleProduct->id],
+            [
+                'program_version_id' => $quantityVersion->id,
+                'title' => 'Free Artisan Espresso',
+                'description' => 'One complimentary double-shot espresso after every 5 cups.',
+                'reward_type' => 'free_item',
+                'reward_value' => 220.00,
+                'stamps_required' => null,
+                'voucher_validity_days' => 30,
+            ]
+        );
+
+        Reward::updateOrCreate(
+            ['earning_rule_product_id' => $croissantRuleProduct->id],
+            [
+                'program_version_id' => $quantityVersion->id,
+                'title' => 'Free Almond Croissant',
+                'description' => 'One complimentary almond croissant after every 4 pastries.',
+                'reward_type' => 'free_item',
+                'reward_value' => 190.00,
+                'stamps_required' => null,
+                'voucher_validity_days' => 30,
+            ]
+        );
+
+        UserMerchantStat::updateOrCreate(
+            ['customer_id' => $customer->id, 'merchant_id' => $bakeryMerchant->id],
+            [
+                'current_streak' => 1,
+                'longest_streak' => 4,
+                'last_qualifying_visit_date' => $todayNepal,
+            ]
+        );
+
+        // Total stamps across both products: 7 espresso (1 reward earned + 2/5 progress) + 3 croissants (0 earned + 3/4 progress) = 10
+        $quantityCard = StampCard::updateOrCreate(
+            [
+                'customer_id' => $customer->id,
+                'loyalty_program_id' => $quantityProgram->id,
+                'status' => 'active',
+            ],
+            [
+                'program_version_id' => $quantityVersion->id,
+                'stamps_earned' => 10,
+                'started_at' => Carbon::now($timezone)->subDays(15),
+                'completed_at' => null,
+            ]
+        );
+
+        StampTransaction::where('stamp_card_id', $quantityCard->id)->delete();
+        StampTransaction::create([
+            'stamp_card_id' => $quantityCard->id,
+            'program_version_id' => $quantityVersion->id,
+            'earning_rule_product_id' => $espressoRuleProduct->id,
+            'source_type' => 'merchant_award',
+            'source_id' => 2001,
+            'stamps_awarded' => 5,
+            'created_at' => Carbon::now($timezone)->subDays(5),
+        ]);
+        StampTransaction::create([
+            'stamp_card_id' => $quantityCard->id,
+            'program_version_id' => $quantityVersion->id,
+            'earning_rule_product_id' => $espressoRuleProduct->id,
+            'source_type' => 'merchant_award',
+            'source_id' => 2002,
+            'stamps_awarded' => 2,
+            'created_at' => Carbon::now($timezone)->subDays(1),
+        ]);
+        StampTransaction::create([
+            'stamp_card_id' => $quantityCard->id,
+            'program_version_id' => $quantityVersion->id,
+            'earning_rule_product_id' => $croissantRuleProduct->id,
+            'source_type' => 'merchant_award',
+            'source_id' => 2003,
+            'stamps_awarded' => 3,
+            'created_at' => Carbon::now($timezone)->subHours(3),
+        ]);
     }
 }

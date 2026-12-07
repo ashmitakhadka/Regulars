@@ -66,7 +66,12 @@ class CustomerJoinService
                 ->where('customer_id', $customerId)
                 ->where('loyalty_program_id', $program->id)
                 ->where('status', 'active')
-                ->with(['loyaltyProgram.merchant'])
+                ->with([
+                    'loyaltyProgram.merchant',
+                    'programVersion.earningRule.productRules.product',
+                    'programVersion.earningRule.productRules.reward',
+                    'programVersion.reward',
+                ])
                 ->first();
 
             if ($existingCard) {
@@ -101,7 +106,12 @@ class CustomerJoinService
                 'started_at' => now(),
             ]);
 
-            $stampCard->load(['loyaltyProgram.merchant']);
+            $stampCard->load([
+                'loyaltyProgram.merchant',
+                'programVersion.earningRule.productRules.product',
+                'programVersion.earningRule.productRules.reward',
+                'programVersion.reward',
+            ]);
 
             return [
                 'already_joined' => false,

@@ -55,11 +55,22 @@ class CustomerBusinessService
                     $q->where('status', 'active')
                         ->with([
                             'versions' => function ($v) {
-                                $v->where('status', 'active')->with(['earningRule', 'reward']);
+                                $v->where('status', 'active')
+                                    ->orderByDesc('version_number')
+                                    ->with([
+                                        'earningRule.productRules.product',
+                                        'earningRule.productRules.reward',
+                                        'reward',
+                                    ]);
                             },
                             'stampCards' => function ($sc) use ($customerId) {
                                 $sc->where('customer_id', $customerId)
-                                    ->where('status', 'active');
+                                    ->where('status', 'active')
+                                    ->with([
+                                        'programVersion.earningRule.productRules.product',
+                                        'programVersion.earningRule.productRules.reward',
+                                        'programVersion.reward',
+                                    ]);
                             },
                         ]);
                 },
@@ -82,11 +93,22 @@ class CustomerBusinessService
             ->with([
                 'merchant',
                 'versions' => function ($v) {
-                    $v->where('status', 'active')->with(['earningRule', 'reward']);
+                    $v->where('status', 'active')
+                        ->orderByDesc('version_number')
+                        ->with([
+                            'earningRule.productRules.product',
+                            'earningRule.productRules.reward',
+                            'reward',
+                        ]);
                 },
                 'stampCards' => function ($sc) use ($customerId) {
                     $sc->where('customer_id', $customerId)
-                        ->where('status', 'active');
+                        ->where('status', 'active')
+                        ->with([
+                            'programVersion.earningRule.productRules.product',
+                            'programVersion.earningRule.productRules.reward',
+                            'programVersion.reward',
+                        ]);
                 },
             ])
             ->first();

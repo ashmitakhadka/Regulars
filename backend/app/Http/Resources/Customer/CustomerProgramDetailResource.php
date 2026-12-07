@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources\Customer;
 
+use App\Support\Customer\StampTarget;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -15,16 +16,18 @@ class CustomerProgramDetailResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
+        $card = $this->stampCards->first();
         $activeVersion = $this->versions->where('status', 'active')->first()
             ?? $this->versions->first();
 
-        $earningRule = $activeVersion?->earningRule;
-        $reward = $activeVersion?->reward;
+        $quantityProgressMap = $card
+            ? StampTarget::quantityProgressMapForCards([$card])
+            : [];
 
-        $card = $this->stampCards->first();
-
-        $earningMethod = $earningRule?->earning_type;
-        $isVisit = $earningMethod === 'visit';
+        $target = $card
+            ? StampTarget::forCard($card, $quantityProgressMap)
+            : StampTarget::forVersion($activeVersion);
+        $reward = $target['primary_reward'];
 
         return [
             'id' => $this->id,
@@ -32,13 +35,10 @@ class CustomerProgramDetailResource extends JsonResource
             'description' => $this->description,
             'business_name' => $this->merchant?->business_name,
             'business_slug' => $this->merchant?->slug,
-            'earning_method' => $earningMethod,
-            'stamps_required' => $isVisit && $earningRule?->threshold !== null
-                ? (int) $earningRule->threshold
-                : null,
-            'threshold' => $earningRule?->threshold !== null
-                ? (float) $earningRule->threshold
-                : null,
+            'earning_method' => $target['earning_method'],
+            'stamps_required' => $target['stamps_required'],
+            'threshold' => $target['threshold'],
+            'issues_voucher' => $target['issues_voucher'],
             'reward_title' => $reward?->title,
             'reward_description' => $reward?->description,
             'reward_type' => $reward?->reward_type,
@@ -50,6 +50,7 @@ class CustomerProgramDetailResource extends JsonResource
                 'reward_value' => $reward->reward_value !== null ? (float) $reward->reward_value : null,
                 'voucher_validity_days' => (int) $reward->voucher_validity_days,
             ] : null,
+            'rewards' => $target['rewards'],
             'already_joined' => $card !== null,
             'joined' => $card !== null,
             'my_card' => $card ? [

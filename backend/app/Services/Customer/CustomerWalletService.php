@@ -6,6 +6,7 @@ use App\Models\StampCard;
 use App\Models\StampTransaction;
 use App\Models\UserMerchantStat;
 use App\Models\Visit;
+use App\Support\Customer\StampTarget;
 use Carbon\Carbon;
 
 class CustomerWalletService
@@ -20,7 +21,8 @@ class CustomerWalletService
             ->where('status', 'active')
             ->with([
                 'loyaltyProgram.merchant',
-                'programVersion.earningRule',
+                'programVersion.earningRule.productRules.product',
+                'programVersion.earningRule.productRules.reward',
                 'programVersion.reward',
             ])
             ->orderByDesc('updated_at')
@@ -35,10 +37,13 @@ class CustomerWalletService
             ->get()
             ->keyBy('merchant_id');
 
-        $formattedCards = $cards->map(function (StampCard $card) use ($stats) {
+        // Load per-product quantity progress for all cards in one grouped query
+        $quantityProgressMap = StampTarget::quantityProgressMapForCards($cards);
+
+        $formattedCards = $cards->map(function (StampCard $card) use ($stats, $quantityProgressMap) {
             $merchant = $card->loyaltyProgram?->merchant;
             $stat = $merchant ? $stats->get($merchant->id) : null;
-            return $this->formatCard($card, $stat);
+            return $this->formatCard($card, $stat, $quantityProgressMap);
         });
 
         $summary = [
@@ -64,7 +69,8 @@ class CustomerWalletService
             ->where('customer_id', $customerId)
             ->with([
                 'loyaltyProgram.merchant',
-                'programVersion.earningRule',
+                'programVersion.earningRule.productRules.product',
+                'programVersion.earningRule.productRules.reward',
                 'programVersion.reward',
             ])
             ->first();
@@ -115,17 +121,8 @@ class CustomerWalletService
             ];
         });
 
-        $baseCard = $this->formatCard($card, $stat);
-
-        // Include full reward snapshot and visit history
-        $reward = $card->programVersion?->reward;
-        $baseCard['reward'] = $reward ? [
-            'title' => $reward->title,
-            'description' => $reward->description,
-            'reward_type' => $reward->reward_type,
-            'reward_value' => $reward->reward_value !== null ? (float) $reward->reward_value : null,
-            'voucher_validity_days' => (int) $reward->voucher_validity_days,
-        ] : null;
+        $quantityProgressMap = StampTarget::quantityProgressMapForCards([$card]);
+        $baseCard = $this->formatCard($card, $stat, $quantityProgressMap, true);
 
         $baseCard['visit_history'] = $formattedVisits;
 
@@ -135,13 +132,16 @@ class CustomerWalletService
     /**
      * Format a stamp card with version snapshots, business status, and streak stats.
      */
-    public function formatCard(StampCard $card, ?UserMerchantStat $stat): array
-    {
+    public function formatCard(
+        StampCard $card,
+        ?UserMerchantStat $stat,
+        array $quantityProgressMap = [],
+        bool $detailedReward = false,
+    ): array {
         $program = $card->loyaltyProgram;
         $merchant = $program?->merchant;
-        $version = $card->programVersion;
-        $earningRule = $version?->earningRule;
-        $reward = $version?->reward;
+        $target = StampTarget::forCard($card, $quantityProgressMap);
+        $reward = $target['primary_reward'];
 
         $tz = $merchant?->timezone ?: 'Asia/Kathmandu';
         $lastVisitDate = $stat?->last_qualifying_visit_date
@@ -150,20 +150,27 @@ class CustomerWalletService
 
         $streakActive = $this->isStreakActive($lastVisitDate, $tz);
 
-        $earningMethod = $earningRule?->earning_type;
-        $isVisit = $earningMethod === 'visit';
+        $rewardPayload = null;
+        if ($reward) {
+            $rewardPayload = [
+                'title' => $reward->title,
+                'description' => $reward->description,
+            ];
+            if ($detailedReward) {
+                $rewardPayload['reward_type'] = $reward->reward_type;
+                $rewardPayload['reward_value'] = $reward->reward_value !== null ? (float) $reward->reward_value : null;
+                $rewardPayload['voucher_validity_days'] = (int) $reward->voucher_validity_days;
+            }
+        }
 
         return [
             'id' => $card->id,
             'status' => $card->status,
             'stamps_earned' => (int) $card->stamps_earned,
-            'stamps_required' => $isVisit && $earningRule?->threshold !== null
-                ? (int) $earningRule->threshold
-                : null,
-            'threshold' => $earningRule?->threshold !== null
-                ? (float) $earningRule->threshold
-                : null,
-            'earning_method' => $earningMethod,
+            'stamps_required' => $target['stamps_required'],
+            'threshold' => $target['threshold'],
+            'earning_method' => $target['earning_method'],
+            'issues_voucher' => $target['issues_voucher'],
             'program' => [
                 'id' => $program?->id,
                 'name' => $program?->name,
@@ -175,12 +182,10 @@ class CustomerWalletService
                 'logo' => $merchant?->logo,
                 'status' => $merchant?->status, // "active" or "suspended"
             ],
-            'reward' => $reward ? [
-                'title' => $reward->title,
-                'description' => $reward->description,
-            ] : null,
+            'reward' => $rewardPayload,
             'reward_title' => $reward?->title,
             'reward_description' => $reward?->description,
+            'rewards' => $target['rewards'],
             'streak' => [
                 'current_streak' => (int) ($stat?->current_streak ?? 0),
                 'longest_streak' => (int) ($stat?->longest_streak ?? 0),
