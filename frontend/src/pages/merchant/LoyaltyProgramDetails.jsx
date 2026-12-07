@@ -73,6 +73,7 @@ export const LoyaltyProgramDetails = () => {
   const [customersLoading, setCustomersLoading] = useState(true);
   const [customersError, setCustomersError] = useState(null);
   const [customerSearch, setCustomerSearch] = useState("");
+  const [debouncedCustomerSearch, setDebouncedCustomerSearch] = useState("");
   const [customersReloadKey, setCustomersReloadKey] = useState(0);
 
   // Customer action modals
@@ -133,8 +134,11 @@ export const LoyaltyProgramDetails = () => {
   }, [id]);
 
   // Load Program QR Code whenever program is active
+  const programId = program?.id;
+  const programStatus = program?.status;
+
   const loadQrCode = useCallback(async () => {
-    if (!id || !program || program.status !== "active") {
+    if (!id || !programId || programStatus !== "active") {
       setQrData(null);
       setQrLoading(false);
       return;
@@ -154,12 +158,12 @@ export const LoyaltyProgramDetails = () => {
     } finally {
       setQrLoading(false);
     }
-  }, [id, program]);
+  }, [id, programId, programStatus]);
 
   useEffect(() => {
     let ignore = false;
 
-    if (program?.status === "active") {
+    if (programStatus === "active") {
       queueMicrotask(() => {
         if (!ignore) loadQrCode();
       });
@@ -176,10 +180,17 @@ export const LoyaltyProgramDetails = () => {
     return () => {
       ignore = true;
     };
-  }, [program?.status, loadQrCode]);
+  }, [programStatus, loadQrCode]);
 
-  // Load Enrolled Customers for this specific program
+  // Debounce enrolled customer search to avoid firing an API request per keystroke
   const trimmedSearch = customerSearch.trim();
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedCustomerSearch(trimmedSearch);
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [trimmedSearch]);
 
   useEffect(() => {
     if (!id) return;
@@ -195,7 +206,7 @@ export const LoyaltyProgramDetails = () => {
     customerService
       .getCustomers({
         program_id: id,
-        search: trimmedSearch || undefined,
+        search: debouncedCustomerSearch || undefined,
       })
       .then((res) => {
         if (!ignore) {
@@ -221,7 +232,7 @@ export const LoyaltyProgramDetails = () => {
     return () => {
       ignore = true;
     };
-  }, [id, trimmedSearch, customersReloadKey]);
+  }, [id, debouncedCustomerSearch, customersReloadKey]);
 
   const reloadCustomers = () => {
     setCustomersReloadKey((k) => k + 1);
