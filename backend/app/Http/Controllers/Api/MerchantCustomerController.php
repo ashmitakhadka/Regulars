@@ -16,25 +16,41 @@ use App\Models\VoucherRedemption;
 
 class MerchantCustomerController extends Controller
 {
-    public function getCustomers(Request $request)
+    private function resolveMerchant(Request $request, bool $requireActive = false)
     {
-        // Get the authenticated merchant's business.
         $user = $request->user();
 
-        if ($user->role !== 'merchant') {
-            return response()->json([
+        if (!$user || $user->role !== 'merchant') {
+            return [null, response()->json([
                 'success' => false,
                 'message' => 'Unauthorized merchant access.',
-            ], 403);
+            ], 403)];
         }
 
         $merchant = $user->merchant()->first();
 
         if (!$merchant) {
-            return response()->json([
+            return [null, response()->json([
                 'success' => false,
                 'message' => 'Merchant business not found.',
-            ], 404);
+            ], 404)];
+        }
+
+        if ($requireActive && $merchant->status !== 'active') {
+            return [null, response()->json([
+                'success' => false,
+                'message' => 'Active merchant business not found.',
+            ], 403)];
+        }
+
+        return [$merchant, null];
+    }
+
+    public function getCustomers(Request $request)
+    {
+        [$merchant, $errorResponse] = $this->resolveMerchant($request);
+        if ($errorResponse) {
+            return $errorResponse;
         }
 
         // Validate search and pagination parameters.
@@ -47,16 +63,18 @@ class MerchantCustomerController extends Controller
         $perPage = $validated['per_page'] ?? 15;
         $programId = $validated['program_id'] ?? null;
 
+        // Pre-fetch this merchant's program IDs to avoid nested whereHas subqueries.
+        $programIds = LoyaltyProgram::where('merchant_id', $merchant->id)->pluck('id');
+        $targetProgramIds = $programId
+            ? $programIds->filter(fn ($id) => (int) $id === (int) $programId)->values()
+            : $programIds;
+
         // Retrieve customers who have joined this merchant's programs.
         $customers = User::query()
+            ->select(['id', 'name', 'email', 'phone', 'customer_code'])
             ->where('role', 'customer')
-            ->whereHas('stampCards', function ($query) use ($merchant, $programId) {
-                $query->whereHas('loyaltyProgram', function ($programQuery) use ($merchant) {
-                    $programQuery->where('merchant_id', $merchant->id);
-                })
-                ->when($programId, function ($pq) use ($programId) {
-                    $pq->where('loyalty_program_id', $programId);
-                });
+            ->whereHas('stampCards', function ($query) use ($targetProgramIds) {
+                $query->whereIn('loyalty_program_id', $targetProgramIds);
             })
             // Search by customer details.
             ->when($validated['search'] ?? null, function ($query, $search) {
@@ -69,18 +87,15 @@ class MerchantCustomerController extends Controller
             })
             // Load only this merchant's stamp cards and statistics.
             ->with([
-                'stampCards' => function ($query) use ($merchant, $programId) {
-                    $query->whereHas('loyaltyProgram', function ($programQuery) use ($merchant) {
-                        $programQuery->where('merchant_id', $merchant->id);
-                    })
-                    ->when($programId, function ($pq) use ($programId) {
-                        $pq->where('loyalty_program_id', $programId);
-                    })
-                    ->with('loyaltyProgram:id,name')
-                    ->orderByDesc('id');
+                'stampCards' => function ($query) use ($targetProgramIds) {
+                    $query->select(['id', 'customer_id', 'loyalty_program_id', 'stamps_earned', 'status', 'started_at'])
+                        ->whereIn('loyalty_program_id', $targetProgramIds)
+                        ->with('loyaltyProgram:id,name')
+                        ->orderByDesc('id');
                 },
                 'merchantStats' => function ($query) use ($merchant) {
-                    $query->where('merchant_id', $merchant->id);
+                    $query->select(['id', 'customer_id', 'merchant_id', 'current_streak', 'longest_streak'])
+                        ->where('merchant_id', $merchant->id);
                 },
             ])
             ->orderBy('name')
@@ -128,42 +143,30 @@ class MerchantCustomerController extends Controller
 
 public function getCustomerDetails(Request $request, $customerId)
 {
-    $user = $request->user();
-
-    // Verify merchant account.
-    if ($user->role !== 'merchant') {
-        return response()->json([
-            'success' => false,
-            'message' => 'Unauthorized merchant access.',
-        ], 403);
+    [$merchant, $errorResponse] = $this->resolveMerchant($request);
+    if ($errorResponse) {
+        return $errorResponse;
     }
 
-    $merchant = $user->merchant()->first();
-
-    if (!$merchant) {
-        return response()->json([
-            'success' => false,
-            'message' => 'Merchant business not found.',
-        ], 404);
-    }
+    $programIds = LoyaltyProgram::where('merchant_id', $merchant->id)->pluck('id');
 
     // Find customer enrolled in this merchant's programs.
     $customer = User::query()
+        ->select(['id', 'name', 'email', 'phone', 'customer_code'])
         ->where('role', 'customer')
         ->where('id', $customerId)
-        ->whereHas('stampCards', function ($query) use ($merchant) {
-            $query->whereHas('loyaltyProgram', function ($programQuery) use ($merchant) {
-                $programQuery->where('merchant_id', $merchant->id);
-            });
+        ->whereHas('stampCards', function ($query) use ($programIds) {
+            $query->whereIn('loyalty_program_id', $programIds);
         })
         ->with([
-            'stampCards' => function ($query) use ($merchant) {
-                $query->whereHas('loyaltyProgram', function ($programQuery) use ($merchant) {
-                    $programQuery->where('merchant_id', $merchant->id);
-                })->with('loyaltyProgram:id,name');
+            'stampCards' => function ($query) use ($programIds) {
+                $query->select(['id', 'customer_id', 'loyalty_program_id', 'stamps_earned', 'status', 'started_at'])
+                    ->whereIn('loyalty_program_id', $programIds)
+                    ->with('loyaltyProgram:id,name');
             },
             'merchantStats' => function ($query) use ($merchant) {
-                $query->where('merchant_id', $merchant->id);
+                $query->select(['id', 'customer_id', 'merchant_id', 'current_streak', 'longest_streak'])
+                    ->where('merchant_id', $merchant->id);
             },
         ])
         ->first();
@@ -207,33 +210,20 @@ public function getCustomerDetails(Request $request, $customerId)
 
 public function getCustomerActivity(Request $request, $customerId)
 {
-    $user = $request->user();
-
-    // Verify merchant account.
-    if ($user->role !== 'merchant') {
-        return response()->json([
-            'success' => false,
-            'message' => 'Unauthorized merchant access.',
-        ], 403);
+    [$merchant, $errorResponse] = $this->resolveMerchant($request);
+    if ($errorResponse) {
+        return $errorResponse;
     }
 
-    $merchant = $user->merchant()->first();
-
-    if (!$merchant) {
-        return response()->json([
-            'success' => false,
-            'message' => 'Merchant business not found.',
-        ], 404);
-    }
+    $programIds = LoyaltyProgram::where('merchant_id', $merchant->id)->pluck('id');
 
     // Verify customer belongs to this merchant.
     $customer = User::query()
+        ->select(['id', 'name', 'customer_code'])
         ->where('role', 'customer')
         ->where('id', $customerId)
-        ->whereHas('stampCards', function ($query) use ($merchant) {
-            $query->whereHas('loyaltyProgram', function ($programQuery) use ($merchant) {
-                $programQuery->where('merchant_id', $merchant->id);
-            });
+        ->whereHas('stampCards', function ($query) use ($programIds) {
+            $query->whereIn('loyalty_program_id', $programIds);
         })
         ->first();
 
@@ -246,11 +236,9 @@ public function getCustomerActivity(Request $request, $customerId)
 
     // Retrieve stamp transactions belonging to this merchant.
     $stampTransactions = StampTransaction::query()
-        ->whereHas('stampCard', function ($query) use ($customer, $merchant) {
+        ->whereHas('stampCard', function ($query) use ($customer, $programIds) {
             $query->where('customer_id', $customer->id)
-                ->whereHas('loyaltyProgram', function ($programQuery) use ($merchant) {
-                    $programQuery->where('merchant_id', $merchant->id);
-                });
+                ->whereIn('loyalty_program_id', $programIds);
         })
         ->with('stampCard.loyaltyProgram:id,name')
         ->get()
@@ -458,20 +446,24 @@ public function enrollCustomer(Request $request)
 
 public function getAllCustomersRecentActivity(Request $request)
 {
-    $merchant = $request->user()->merchant;
+    [$merchant, $errorResponse] = $this->resolveMerchant($request, true);
+    if ($errorResponse) {
+        return $errorResponse;
+    }
+
+    $programIds = LoyaltyProgram::where('merchant_id', $merchant->id)->pluck('id');
 
     // Fetch recent stamp activities
     $stampActivities = StampTransaction::whereHas(
         'stampCard',
-        function ($query) use ($merchant) {
-            $query->whereHas('loyaltyProgram', function ($programQuery) use ($merchant) {
-                $programQuery->where('merchant_id', $merchant->id);
-            });
+        function ($query) use ($programIds) {
+            $query->whereIn('loyalty_program_id', $programIds);
         }
     )
         ->with([
-            'stampCard.customer',
-            'stampCard.loyaltyProgram',
+            'stampCard:id,customer_id,loyalty_program_id',
+            'stampCard.customer:id,name',
+            'stampCard.loyaltyProgram:id,name',
         ])
         ->latest()
         ->take(10)

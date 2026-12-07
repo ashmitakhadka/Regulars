@@ -4,7 +4,6 @@ import { QRCodeSVG } from "qrcode.react";
 import { MerchantSidebar } from "./MerchantSidebar";
 import { Button, ErrorState, Spinner } from "../../components/ui";
 import qrCodeService from "../../services/qrCodeService";
-import loyaltyProgramService from "../../services/loyaltyProgramService";
 
 const slugify = (text = "qr-code") =>
   text
@@ -101,32 +100,17 @@ const MerchantQrCode = () => {
         setLoading(true);
         setError("");
 
-        const [businessData, response] = await Promise.all([
-          qrCodeService.getBusinessQr(),
-          loyaltyProgramService.getAllPrograms(),
-        ]);
+        const data = await qrCodeService.getAllQrCodes();
 
         if (ignore) return;
-        setBusinessQr(businessData);
+        setBusinessQr(data.business_qr || null);
 
-        const allPrograms = response.data || [];
-        const activePrograms = allPrograms.filter(
-          (program) => program.status === "active",
-        );
+        const activePrograms = data.programs || [];
         setPrograms(activePrograms);
 
-        const qrResults = await Promise.all(
-          activePrograms.map(async (program) => {
-            const qrData = await qrCodeService.getProgramQr(program.id);
-            return { id: program.id, qr: qrData };
-          }),
-        );
-
-        if (ignore) return;
-
         const qrMap = {};
-        qrResults.forEach(({ id, qr }) => {
-          qrMap[id] = qr;
+        activePrograms.forEach((program) => {
+          qrMap[program.id] = program;
         });
         setProgramQrs(qrMap);
       } catch (err) {

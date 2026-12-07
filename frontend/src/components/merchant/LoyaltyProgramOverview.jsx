@@ -17,6 +17,8 @@ const getEarningSummary = (rule, stampsRequired) => {
 
   const threshold = Number(rule.threshold);
   const earns = `earn ${plural(Number(rule.stamps_awarded), "stamp")}`;
+  const tiers = rule.tiers || [];
+  const productRules = rule.product_rules || rule.productRules || [];
 
   let text;
 
@@ -29,17 +31,25 @@ const getEarningSummary = (rule, stampsRequired) => {
       break;
 
     case "purchase":
-      text =
-        threshold > 0
-          ? `Spend ${threshold} or more, ${earns}`
-          : `Any purchase, ${earns}`;
+      if (tiers.length > 0) {
+        const minAmount = Number(tiers[0]?.min_amount || 0).toLocaleString();
+        const maxStamps = Math.max(
+          ...tiers.map((t) => Number(t.stamps_awarded) || 1),
+        );
+        text = `Spend tiers from NPR ${minAmount}, up to ${plural(maxStamps, "stamp")}`;
+      } else {
+        text =
+          threshold > 0
+            ? `Spend NPR ${threshold.toLocaleString()}, ${earns}`
+            : `Any purchase, ${earns}`;
+      }
       break;
 
     case "quantity":
       text =
-        threshold > 1
-          ? `Buy ${plural(threshold, "item")}, ${earns}`
-          : `Buy 1 item, ${earns}`;
+        productRules.length > 0
+          ? `Buy items from ${plural(productRules.length, "product")}, earn stamps per item`
+          : "Earn stamps per item purchased";
       break;
 
     default:
@@ -49,6 +59,23 @@ const getEarningSummary = (rule, stampsRequired) => {
   return stampsRequired
     ? `${text} · ${plural(Number(stampsRequired), "stamp")} unlock the reward`
     : text;
+};
+
+const getRewardBadgeLabel = (version, rule) => {
+  if (version?.issues_voucher === false) {
+    return "No voucher, stamps only";
+  }
+
+  if (rule?.earning_type === "quantity") {
+    const productRules = rule.product_rules || rule.productRules || [];
+    const firstTitle = productRules[0]?.reward?.title;
+    if (!firstTitle) return "No reward set";
+    return productRules.length > 1
+      ? `${firstTitle} +${productRules.length - 1} more`
+      : firstTitle;
+  }
+
+  return version?.reward?.title || "No reward set";
 };
 
 const StatusBadge = ({ status }) => {
@@ -211,7 +238,7 @@ export const LoyaltyProgramOverview = () => {
                     </h3>
 
                     <span className="inline-flex items-center rounded-full bg-[#F4F0EA] px-2.5 py-0.5 text-[12.5px] font-semibold text-[#23140C]">
-                      {reward?.title || "No reward set"}
+                      {getRewardBadgeLabel(version, rule)}
                     </span>
                   </div>
 

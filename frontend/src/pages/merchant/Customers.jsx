@@ -27,12 +27,21 @@ export const Customers = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [searchQuery, setSearchQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
 
   const [isEnrollOpen, setIsEnrollOpen] = useState(false);
   const [awardingCustomer, setAwardingCustomer] = useState(null);
 
   const query = searchQuery.trim();
+
+  // Debounce customer search to avoid firing an API request on every keystroke
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedQuery(query);
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [query]);
 
   const reload = () => {
     setLoading(true);
@@ -43,7 +52,7 @@ export const Customers = () => {
     let ignore = false;
 
     customerService
-      .getCustomers({ search: query || undefined })
+      .getCustomers({ search: debouncedQuery || undefined })
       .then((res) => {
         if (ignore) return;
         setCustomers(res.data || []);
@@ -59,7 +68,7 @@ export const Customers = () => {
     return () => {
       ignore = true;
     };
-  }, [query, reloadKey]);
+  }, [debouncedQuery, reloadKey]);
 
   const hasPrograms = (c) => c.programs?.length > 0;
 

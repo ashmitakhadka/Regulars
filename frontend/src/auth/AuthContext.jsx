@@ -105,7 +105,8 @@ export function AuthProvider({ children }) {
 }
 
 // eslint-disable-next-line react-refresh/only-export-components
-export const useAuth = () => useContext(AuthContext);
+export const useAuth = () =>
+  useContext(AuthContext) ?? { user: null, merchant: null, loading: false };
 
 // Turns a Laravel 422/403 response into { field: message } + a general message.
 // eslint-disable-next-line react-refresh/only-export-components
