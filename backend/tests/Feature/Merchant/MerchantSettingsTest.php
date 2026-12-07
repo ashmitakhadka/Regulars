@@ -28,7 +28,7 @@ beforeEach(function () {
 });
 
 test('authenticated merchant can get their settings details via GET /api/merchant/me', function () {
-    $response = $this->actingAs($this->user)
+    $response = $this->actingAs($this->user, 'merchant')
         ->getJson('/api/merchant/me');
 
     $response->assertStatus(200)
@@ -48,7 +48,7 @@ test('authenticated merchant can get their settings details via GET /api/merchan
 test('merchant can update business information via PUT /api/merchant/me', function () {
     $newBizPhone = '9841' . rand(100000, 999999);
 
-    $response = $this->actingAs($this->user)
+    $response = $this->actingAs($this->user, 'merchant')
         ->putJson('/api/merchant/me', [
             'business_name' => 'Updated Cafe Name',
             'phone' => $newBizPhone,
@@ -78,7 +78,7 @@ test('merchant can update personal account details via PUT /api/merchant/me', fu
     $newEmail = 'newowner' . uniqid() . '@example.com';
     $newPersonalPhone = '98' . rand(10000000, 99999999);
 
-    $response = $this->actingAs($this->user)
+    $response = $this->actingAs($this->user, 'merchant')
         ->putJson('/api/merchant/me', [
             'name' => 'New Owner Name',
             'email' => $newEmail,
@@ -105,7 +105,7 @@ test('merchant can update personal account details via PUT /api/merchant/me', fu
 });
 
 test('merchant can update password via PUT /api/merchant/me', function () {
-    $response = $this->actingAs($this->user)
+    $response = $this->actingAs($this->user, 'merchant')
         ->putJson('/api/merchant/me', [
             'current_password' => 'Secret1234!',
             'password' => 'BrandNewSecret88!',
@@ -123,7 +123,7 @@ test('merchant can update password via PUT /api/merchant/me', function () {
 });
 
 test('password update fails if current password is wrong', function () {
-    $response = $this->actingAs($this->user)
+    $response = $this->actingAs($this->user, 'merchant')
         ->putJson('/api/merchant/me', [
             'current_password' => 'WrongPassword!',
             'password' => 'BrandNewSecret88!',

@@ -103,7 +103,7 @@ test('visit reward completes after configured number of visits and issues vouche
         'started_at' => now(),
     ]);
 
-    Sanctum::actingAs($merchantUser);
+    Sanctum::actingAs($merchantUser, [], 'merchant');
 
     // Visit 1: Awards 2 stamps, card remains active, no voucher
     $res1 = $this->postJson('/api/merchant/stamps/award', [
@@ -174,7 +174,7 @@ test('visit program with issues_voucher = false completes card without generatin
         'started_at' => now(),
     ]);
 
-    Sanctum::actingAs($merchantUser);
+    Sanctum::actingAs($merchantUser, [], 'merchant');
 
     // Visit 1
     $this->postJson('/api/merchant/stamps/award', [
@@ -234,7 +234,7 @@ test('purchase reward completes using stamps_required target and issues voucher 
         'started_at' => now(),
     ]);
 
-    Sanctum::actingAs($merchantUser);
+    Sanctum::actingAs($merchantUser, [], 'merchant');
 
     // Below threshold: rejected
     $this->postJson('/api/merchant/stamps/award', [
@@ -322,7 +322,7 @@ test('quantity progress accumulates across multiple days without resetting at mi
         'started_at' => now(),
     ]);
 
-    Sanctum::actingAs($merchantUser);
+    Sanctum::actingAs($merchantUser, [], 'merchant');
 
     // Day 1: Purchase 2 teas (progress 2/5)
     Carbon::setTestNow(Carbon::parse('2026-11-15 10:00:00'));
@@ -405,7 +405,7 @@ test('quantity program awards multiple vouchers in one transaction when crossing
         'started_at' => now(),
     ]);
 
-    Sanctum::actingAs($merchantUser);
+    Sanctum::actingAs($merchantUser, [], 'merchant');
 
     // Customer buys 12 croissants in one go: 12 / 5 = 2 rewards completed, 2 remaining
     $res = $this->postJson('/api/merchant/stamps/award', [
@@ -449,7 +449,7 @@ test('retrying identical request with same idempotency_key returns existing tran
         'started_at' => now(),
     ]);
 
-    Sanctum::actingAs($merchantUser);
+    Sanctum::actingAs($merchantUser, [], 'merchant');
 
     $idempotencyKey = Str::uuid()->toString();
 
@@ -496,7 +496,7 @@ test('merchant cannot award stamps to another merchants stamp card', function ()
     ]);
 
     // Merchant B attempts to award stamps to Merchant A's card
-    Sanctum::actingAs($merchantUserB);
+    Sanctum::actingAs($merchantUserB, [], 'merchant');
 
     $res = $this->postJson('/api/merchant/stamps/award', [
         'stamp_card_id' => $cardA->id,
@@ -527,7 +527,7 @@ test('completed stamp card cannot receive further stamps', function () {
         'completed_at' => now()->subDay(),
     ]);
 
-    Sanctum::actingAs($merchantUser);
+    Sanctum::actingAs($merchantUser, [], 'merchant');
 
     $res = $this->postJson('/api/merchant/stamps/award', [
         'stamp_card_id' => $card->id,
@@ -583,7 +583,7 @@ test('purchase tier-based earning completes when reaching stamps_required', func
         'started_at' => now(),
     ]);
 
-    Sanctum::actingAs($merchantUser);
+    Sanctum::actingAs($merchantUser, [], 'merchant');
 
     // Spend NPR 1500 (Tier 1) -> 1 stamp
     Carbon::setTestNow(Carbon::parse('2026-11-15 10:00:00'));
@@ -650,7 +650,7 @@ test('quantity program with issues_voucher = false completes reward without gene
         'started_at' => now(),
     ]);
 
-    Sanctum::actingAs($merchantUser);
+    Sanctum::actingAs($merchantUser, [], 'merchant');
 
     $res = $this->postJson('/api/merchant/stamps/award', [
         'stamp_card_id' => $card->id,
@@ -717,7 +717,7 @@ test('quantities from different products are strictly isolated', function () {
         'started_at' => now(),
     ]);
 
-    Sanctum::actingAs($merchantUser);
+    Sanctum::actingAs($merchantUser, [], 'merchant');
 
     // Buy 2 coffees (2/3)
     $this->postJson('/api/merchant/stamps/award', [
@@ -792,7 +792,7 @@ test('quantity program enforces daily stamp limit per local day', function () {
         'started_at' => now(),
     ]);
 
-    Sanctum::actingAs($merchantUser);
+    Sanctum::actingAs($merchantUser, [], 'merchant');
 
     // Buy 3 on Day 1 -> Allowed
     $this->postJson('/api/merchant/stamps/award', [
@@ -816,7 +816,7 @@ test('quantity program enforces daily stamp limit per local day', function () {
 
 test('create loyalty program API validates stamps_required for purchase programs and stores issues_voucher', function () {
     [$merchantUser, $merchant] = createMerchantAndCustomer();
-    Sanctum::actingAs($merchantUser);
+    Sanctum::actingAs($merchantUser, [], 'merchant');
 
     // Missing stamps_required for purchase program -> 422
     $resFail = $this->postJson('/api/merchant/reward-programs', [

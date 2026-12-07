@@ -134,7 +134,7 @@ test('merchant can filter customers by program_id to display only program-specif
     ]);
 
     // 1. Unfiltered request should return all 3 customers
-    $allResponse = $this->actingAs($merchantUser)
+    $allResponse = $this->actingAs($merchantUser, 'merchant')
         ->getJson('/api/merchant/customers');
 
     $allResponse->assertStatus(200);
@@ -144,7 +144,7 @@ test('merchant can filter customers by program_id to display only program-specif
         ->and($allCustomerIds)->toContain($customer3->id);
 
     // 2. Filtered by Program A: Should return Customer 1 and Customer 3, but NOT Customer 2
-    $responseA = $this->actingAs($merchantUser)
+    $responseA = $this->actingAs($merchantUser, 'merchant')
         ->getJson('/api/merchant/customers?program_id=' . $programA->id);
 
     $responseA->assertStatus(200);
@@ -159,7 +159,7 @@ test('merchant can filter customers by program_id to display only program-specif
         ->and($charlieDataA['programs'][0]['program_id'])->toBe($programA->id);
 
     // 3. Filtered by Program B: Should return Customer 2 and Customer 3, but NOT Customer 1
-    $responseB = $this->actingAs($merchantUser)
+    $responseB = $this->actingAs($merchantUser, 'merchant')
         ->getJson('/api/merchant/customers?program_id=' . $programB->id);
 
     $responseB->assertStatus(200);
@@ -169,7 +169,7 @@ test('merchant can filter customers by program_id to display only program-specif
         ->and($programBCustomerIds)->not->toContain($customer1->id);
 
     // 4. Combined search + program_id
-    $searchResponse = $this->actingAs($merchantUser)
+    $searchResponse = $this->actingAs($merchantUser, 'merchant')
         ->getJson('/api/merchant/customers?program_id=' . $programA->id . '&search=Alice');
 
     $searchResponse->assertStatus(200);
