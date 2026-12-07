@@ -46,6 +46,14 @@ return [
              'driver' => 'session',
              'provider' => 'users',
         ],
+        'customer' => [
+            'driver' => 'session',
+            'provider' => 'users',
+        ],
+        'superadmin' => [
+            'driver' => 'session',
+            'provider' => 'users',
+        ],
     ],
 
     /*

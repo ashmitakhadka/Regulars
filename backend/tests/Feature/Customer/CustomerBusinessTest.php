@@ -126,7 +126,7 @@ test('directory shows only active businesses with at least one active program', 
         ['status' => 'inactive']
     );
 
-    $response = $this->actingAs($customer)
+    $response = actingAsCustomer($customer)
         ->getJson('/api/customer/businesses');
 
     $response->assertStatus(200)
@@ -168,7 +168,7 @@ test('business search by name works properly', function () {
     $cafeA = createMerchantWithProgram(['business_name' => 'Everest Roasters Special']);
     $cafeB = createMerchantWithProgram(['business_name' => 'Annapurna Trekking Brew']);
 
-    $response = $this->actingAs($customer)
+    $response = actingAsCustomer($customer)
         ->getJson('/api/customer/businesses?search=Everest');
 
     $response->assertStatus(200);
@@ -186,7 +186,7 @@ test('category filter works and safely handles null category merchants', functio
     $noCategory = createMerchantWithProgram(['business_name' => 'Uncategorized Spot', 'category' => null]);
 
     // Filter by cafe
-    $response = $this->actingAs($customer)
+    $response = actingAsCustomer($customer)
         ->getJson('/api/customer/businesses?category=cafe');
 
     $response->assertStatus(200);
@@ -200,7 +200,7 @@ test('category filter works and safely handles null category merchants', functio
 test('directory pagination options work with page and per_page limits', function () {
     $customer = createCustomerUser();
 
-    $response = $this->actingAs($customer)
+    $response = actingAsCustomer($customer)
         ->getJson('/api/customer/businesses?per_page=2&page=1');
 
     $response->assertStatus(200)
@@ -226,7 +226,7 @@ test('business details endpoint returns active programs and excludes archived on
         'status' => 'archived',
     ]);
 
-    $response = $this->actingAs($customer)
+    $response = actingAsCustomer($customer)
         ->getJson('/api/customer/businesses/' . $data['merchant']->slug);
 
     $response->assertStatus(200)
@@ -267,7 +267,7 @@ test('business details show joined true and card id when customer has an active 
         'started_at' => now(),
     ]);
 
-    $response = $this->actingAs($customer)
+    $response = actingAsCustomer($customer)
         ->getJson('/api/customer/businesses/' . $data['merchant']->slug);
 
     $response->assertStatus(200);
@@ -281,14 +281,14 @@ test('business details return 404 for unknown slug or suspended business', funct
     $customer = createCustomerUser();
 
     // Unknown slug
-    $this->actingAs($customer)
+    actingAsCustomer($customer)
         ->getJson('/api/customer/businesses/non-existent-slug')
         ->assertStatus(404)
         ->assertJson(['success' => false, 'message' => 'Business not found.']);
 
     // Suspended business
     $suspended = createMerchantWithProgram(['status' => 'suspended']);
-    $this->actingAs($customer)
+    actingAsCustomer($customer)
         ->getJson('/api/customer/businesses/' . $suspended['merchant']->slug)
         ->assertStatus(404)
         ->assertJson(['success' => false, 'message' => 'Business not found.']);
@@ -307,7 +307,7 @@ test('program details endpoint returns correct program, reward, and customer car
         'started_at' => now(),
     ]);
 
-    $response = $this->actingAs($customer)
+    $response = actingAsCustomer($customer)
         ->getJson('/api/customer/programs/' . $data['program']->id);
 
     $response->assertStatus(200)
@@ -336,14 +336,14 @@ test('program details return 404 for archived program or program of suspended bu
 
     // 1. Archived program
     $archived = createMerchantWithProgram([], ['status' => 'archived']);
-    $this->actingAs($customer)
+    actingAsCustomer($customer)
         ->getJson('/api/customer/programs/' . $archived['program']->id)
         ->assertStatus(404)
         ->assertJson(['success' => false, 'message' => 'Program not found.']);
 
     // 2. Program of suspended merchant
     $suspended = createMerchantWithProgram(['status' => 'suspended'], ['status' => 'active']);
-    $this->actingAs($customer)
+    actingAsCustomer($customer)
         ->getJson('/api/customer/programs/' . $suspended['program']->id)
         ->assertStatus(404)
         ->assertJson(['success' => false, 'message' => 'Program not found.']);
@@ -354,7 +354,7 @@ test('no private fields are exposed in business directory or program details res
     $data = createMerchantWithProgram();
 
     // 1. Directory List
-    $listRes = $this->actingAs($customer)->getJson('/api/customer/businesses');
+    $listRes = actingAsCustomer($customer)->getJson('/api/customer/businesses');
     $listJson = json_encode($listRes->json());
 
     expect($listJson)->not->toContain('user_id')
@@ -363,7 +363,7 @@ test('no private fields are exposed in business directory or program details res
         ->and($listJson)->not->toContain($data['owner']->email);
 
     // 2. Business Details
-    $detailRes = $this->actingAs($customer)->getJson('/api/customer/businesses/' . $data['merchant']->slug);
+    $detailRes = actingAsCustomer($customer)->getJson('/api/customer/businesses/' . $data['merchant']->slug);
     $detailJson = json_encode($detailRes->json());
 
     expect($detailJson)->not->toContain('user_id')
@@ -372,7 +372,7 @@ test('no private fields are exposed in business directory or program details res
         ->and($detailJson)->not->toContain($data['owner']->email);
 
     // 3. Program Details
-    $progRes = $this->actingAs($customer)->getJson('/api/customer/programs/' . $data['program']->id);
+    $progRes = actingAsCustomer($customer)->getJson('/api/customer/programs/' . $data['program']->id);
     $progJson = json_encode($progRes->json());
 
     expect($progJson)->not->toContain('user_id')
@@ -381,7 +381,7 @@ test('no private fields are exposed in business directory or program details res
         ->and($progJson)->not->toContain($data['owner']->email);
 });
 
-test('merchant user gets 403 on customer directory and program endpoints', function () {
+test('merchant user bound directly to customer guard gets 403 on customer directory and program endpoints', function () {
     $merchantUser = User::create([
         'name' => 'Merchant Owner',
         'email' => 'merchant_' . uniqid() . '@example.com',
@@ -389,17 +389,38 @@ test('merchant user gets 403 on customer directory and program endpoints', funct
         'role' => 'merchant',
     ]);
 
-    $this->actingAs($merchantUser)
+    $this->actingAs($merchantUser, 'customer')
         ->getJson('/api/customer/businesses')
         ->assertStatus(403);
 
-    $this->actingAs($merchantUser)
+    $this->actingAs($merchantUser, 'customer')
         ->getJson('/api/customer/businesses/any-slug')
         ->assertStatus(403);
 
-    $this->actingAs($merchantUser)
+    $this->actingAs($merchantUser, 'customer')
         ->getJson('/api/customer/programs/1')
         ->assertStatus(403);
+});
+
+test('merchant-only session gets 401 on customer directory and program endpoints', function () {
+    $merchantUser = User::create([
+        'name' => 'Merchant Owner',
+        'email' => 'merchant_only_' . uniqid() . '@example.com',
+        'password' => 'secret1234',
+        'role' => 'merchant',
+    ]);
+
+    $this->actingAs($merchantUser, 'merchant')
+        ->getJson('/api/customer/businesses')
+        ->assertStatus(401);
+
+    $this->actingAs($merchantUser, 'merchant')
+        ->getJson('/api/customer/businesses/any-slug')
+        ->assertStatus(401);
+
+    $this->actingAs($merchantUser, 'merchant')
+        ->getJson('/api/customer/programs/1')
+        ->assertStatus(401);
 });
 
 test('unauthenticated user gets 401 on customer directory and program endpoints', function () {

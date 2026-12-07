@@ -144,7 +144,7 @@ test('wallet shows only my cards', function () {
     $cardA = createCardForCustomer($customerA, $merchantA)['card'];
     $cardB = createCardForCustomer($customerB, $merchantB)['card'];
 
-    $response = $this->actingAs($customerA)
+    $response = actingAsCustomer($customerA)
         ->getJson('/api/customer/wallet');
 
     $response->assertStatus(200)
@@ -166,7 +166,7 @@ test('cards from at least 3 businesses appear together with summary', function (
     $card2 = createCardForCustomer($customer, $biz2, ['stamps_earned' => 4], ['current_streak' => 4])['card'];
     $card3 = createCardForCustomer($customer, $biz3, ['stamps_earned' => 6], ['current_streak' => 2])['card'];
 
-    $response = $this->actingAs($customer)
+    $response = actingAsCustomer($customer)
         ->getJson('/api/customer/wallet');
 
     $response->assertStatus(200)
@@ -202,7 +202,7 @@ test('completed cards are not in the wallet list', function () {
         'completed_at' => now(),
     ])['card'];
 
-    $response = $this->actingAs($customer)
+    $response = actingAsCustomer($customer)
         ->getJson('/api/customer/wallet');
 
     $response->assertStatus(200);
@@ -222,7 +222,7 @@ test('streak values come from user_merchant_stats', function () {
         'last_qualifying_visit_date' => Carbon::now('Asia/Kathmandu')->toDateString(),
     ])['card'];
 
-    $response = $this->actingAs($customer)
+    $response = actingAsCustomer($customer)
         ->getJson('/api/customer/wallet');
 
     $response->assertStatus(200);
@@ -267,7 +267,7 @@ test('streak_active is true for visit yesterday and today, false for three days 
             'last_qualifying_visit_date' => $threeDaysAgoKathmandu,
         ])['card'];
 
-        $response = $this->actingAs($customer)
+        $response = actingAsCustomer($customer)
             ->getJson('/api/customer/wallet');
 
         $response->assertStatus(200);
@@ -320,12 +320,12 @@ test('a card keeps its own version requirement after the program changes', funct
     ]);
 
     // Wallet check
-    $walletRes = $this->actingAs($customer)->getJson('/api/customer/wallet');
+    $walletRes = actingAsCustomer($customer)->getJson('/api/customer/wallet');
     $walletCard = collect($walletRes->json('data.cards'))->firstWhere('id', $card->id);
     expect($walletCard['stamps_required'])->toBe(8);
 
     // Card Detail check
-    $detailRes = $this->actingAs($customer)->getJson('/api/customer/stamp-cards/' . $card->id);
+    $detailRes = actingAsCustomer($customer)->getJson('/api/customer/stamp-cards/' . $card->id);
     $detailRes->assertStatus(200)
         ->assertJson([
             'success' => true,
@@ -349,7 +349,7 @@ test('card detail can open completed card', function () {
         'completed_at' => now(),
     ])['card'];
 
-    $response = $this->actingAs($customer)
+    $response = actingAsCustomer($customer)
         ->getJson('/api/customer/stamp-cards/' . $completedCard->id);
 
     $response->assertStatus(200)
@@ -400,7 +400,7 @@ test('card detail includes rejected visit with its reason and stamps_awarded', f
         'rejection_reason' => 'Already stamped today',
     ]);
 
-    $response = $this->actingAs($customer)
+    $response = actingAsCustomer($customer)
         ->getJson('/api/customer/stamp-cards/' . $card->id);
 
     $response->assertStatus(200);
@@ -438,7 +438,7 @@ test('visit history is limited to 30 and ordered newest first', function () {
         ]);
     }
 
-    $response = $this->actingAs($customer)
+    $response = actingAsCustomer($customer)
         ->getJson('/api/customer/stamp-cards/' . $card->id);
 
     $response->assertStatus(200);
@@ -471,7 +471,7 @@ test('dates use the merchant timezone', function () {
         'status' => 'successful',
     ]);
 
-    $response = $this->actingAs($customer)
+    $response = actingAsCustomer($customer)
         ->getJson('/api/customer/stamp-cards/' . $card->id);
 
     $response->assertStatus(200);
@@ -490,7 +490,7 @@ test('another customers card gives 404', function () {
     $cardB = createCardForCustomer($customerB, $biz)['card'];
 
     // Customer A tries to access Customer B's card
-    $this->actingAs($customerA)
+    actingAsCustomer($customerA)
         ->getJson('/api/customer/stamp-cards/' . $cardB->id)
         ->assertStatus(404)
         ->assertJson([
@@ -509,7 +509,7 @@ test('cards of suspended businesses are marked with business status suspended', 
 
     $card = createCardForCustomer($customer, $suspendedBiz)['card'];
 
-    $response = $this->actingAs($customer)
+    $response = actingAsCustomer($customer)
         ->getJson('/api/customer/wallet');
 
     $response->assertStatus(200);
@@ -524,19 +524,19 @@ test('no private fields are exposed in wallet or card detail responses', functio
     $card = createCardForCustomer($customer, $biz)['card'];
 
     // 1. Wallet
-    $walletJson = json_encode($this->actingAs($customer)->getJson('/api/customer/wallet')->json());
+    $walletJson = json_encode(actingAsCustomer($customer)->getJson('/api/customer/wallet')->json());
     expect($walletJson)->not->toContain('token_hash')
         ->and($walletJson)->not->toContain('password')
         ->and($walletJson)->not->toContain($biz['owner']->email);
 
     // 2. Card Detail
-    $detailJson = json_encode($this->actingAs($customer)->getJson('/api/customer/stamp-cards/' . $card->id)->json());
+    $detailJson = json_encode(actingAsCustomer($customer)->getJson('/api/customer/stamp-cards/' . $card->id)->json());
     expect($detailJson)->not->toContain('token_hash')
         ->and($detailJson)->not->toContain('password')
         ->and($detailJson)->not->toContain($biz['owner']->email);
 });
 
-test('merchant gets 403 when accessing customer wallet or card detail', function () {
+test('merchant bound directly to customer guard gets 403 when accessing customer wallet or card detail', function () {
     $merchantUser = User::create([
         'name' => 'Merchant User',
         'email' => 'merchant_' . uniqid() . '@example.com',
@@ -545,13 +545,31 @@ test('merchant gets 403 when accessing customer wallet or card detail', function
         'role' => 'merchant',
     ]);
 
-    $this->actingAs($merchantUser)
+    $this->actingAs($merchantUser, 'customer')
         ->getJson('/api/customer/wallet')
         ->assertStatus(403);
 
-    $this->actingAs($merchantUser)
+    $this->actingAs($merchantUser, 'customer')
         ->getJson('/api/customer/stamp-cards/1')
         ->assertStatus(403);
+});
+
+test('merchant-only session gets 401 when accessing customer wallet or card detail', function () {
+    $merchantUser = User::create([
+        'name' => 'Merchant User',
+        'email' => 'merchant_only_' . uniqid() . '@example.com',
+        'password' => 'secret1234',
+        'phone' => '98' . rand(10000000, 99999999),
+        'role' => 'merchant',
+    ]);
+
+    $this->actingAs($merchantUser, 'merchant')
+        ->getJson('/api/customer/wallet')
+        ->assertStatus(401);
+
+    $this->actingAs($merchantUser, 'merchant')
+        ->getJson('/api/customer/stamp-cards/1')
+        ->assertStatus(401);
 });
 
 test('logged-out user gets 401 when accessing customer wallet or card detail', function () {

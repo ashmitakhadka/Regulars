@@ -51,31 +51,31 @@ test('admin can list merchants with search, filters and pagination', function ()
     $merchant->save();
 
     // Search by business name
-    $resSearch = $this->actingAs($admin)
+    $resSearch = actingAsAdmin($admin)
         ->getJson('/api/admin/merchants?search=Alpha Special')
         ->assertStatus(200);
 
     expect(collect($resSearch->json('data.merchants'))->pluck('id'))->toContain($merchant->id);
 
     // Search with special LIKE characters (% and _)
-    $resEscaped = $this->actingAs($admin)
+    $resEscaped = actingAsAdmin($admin)
         ->getJson('/api/admin/merchants?search=%')
         ->assertStatus(200);
 
     // Filter by status
-    $resActive = $this->actingAs($admin)
+    $resActive = actingAsAdmin($admin)
         ->getJson('/api/admin/merchants?status=active')
         ->assertStatus(200);
     expect(collect($resActive->json('data.merchants'))->pluck('id'))->toContain($merchant->id);
 
     // Filter by pro
-    $resPro = $this->actingAs($admin)
+    $resPro = actingAsAdmin($admin)
         ->getJson('/api/admin/merchants?pro=yes')
         ->assertStatus(200);
     expect(collect($resPro->json('data.merchants'))->pluck('id'))->toContain($merchant->id);
 
     // Pagination capped at 50
-    $resPage = $this->actingAs($admin)
+    $resPage = actingAsAdmin($admin)
         ->getJson('/api/admin/merchants?per_page=100')
         ->assertStatus(200);
     expect($resPage->json('data.pagination.per_page'))->toBe(50);
@@ -158,7 +158,7 @@ test('admin can view merchant details with counts and recent activity', function
         'expires_at' => now()->addDays(30),
     ]);
 
-    $response = $this->actingAs($admin)
+    $response = actingAsAdmin($admin)
         ->getJson('/api/admin/merchants/' . $merchant->id);
 
     $response->assertStatus(200)
@@ -217,14 +217,14 @@ test('admin can update merchant status, writes audit log, and affects customer e
     ]);
 
     // Customer directory shows active merchant
-    $this->actingAs($customer)
+    actingAsCustomer($customer)
         ->getJson('/api/customer/businesses')
         ->assertStatus(200)
         ->assertJsonFragment(['slug' => $merchant->slug]);
 
     // Suspend the merchant
     $this->flushSession();
-    $patchRes = $this->actingAs($admin)
+    $patchRes = actingAsAdmin($admin)
         ->patchJson('/api/admin/merchants/' . $merchant->id . '/status', [
             'status' => 'suspended',
         ]);
@@ -252,24 +252,24 @@ test('admin can update merchant status, writes audit log, and affects customer e
 
     // Customer directory now hides the suspended merchant
     $this->flushSession();
-    $this->actingAs($customer)
+    actingAsCustomer($customer)
         ->getJson('/api/customer/businesses')
         ->assertStatus(200)
         ->assertJsonMissing(['slug' => $merchant->slug]);
 
     // Customer program details returns 404 for suspended business
-    $this->actingAs($customer)
+    actingAsCustomer($customer)
         ->getJson('/api/customer/programs/' . $program->id)
         ->assertStatus(404);
 
     // Customer join returns 404 for suspended business
-    $this->actingAs($customer)
+    actingAsCustomer($customer)
         ->postJson('/api/customer/join', ['loyalty_program_id' => $program->id])
         ->assertStatus(404);
 
     // Re-activate merchant
     $this->flushSession();
-    $this->actingAs($admin)
+    actingAsAdmin($admin)
         ->patchJson('/api/admin/merchants/' . $merchant->id . '/status', [
             'status' => 'active',
         ])
@@ -296,7 +296,7 @@ test('admin can update merchant pro and writes audit log', function () {
         'is_pro' => false,
     ]);
 
-    $response = $this->actingAs($admin)
+    $response = actingAsAdmin($admin)
         ->patchJson('/api/admin/merchants/' . $merchant->id . '/pro', [
             'is_pro' => true,
         ]);
@@ -325,12 +325,12 @@ test('admin can update merchant pro and writes audit log', function () {
 test('unknown merchant returns 404 and invalid status returns 422', function () {
     $admin = createAdminTester();
 
-    $this->actingAs($admin)
+    actingAsAdmin($admin)
         ->getJson('/api/admin/merchants/999999')
         ->assertStatus(404)
         ->assertJson(['success' => false, 'message' => 'Merchant not found.']);
 
-    $this->actingAs($admin)
+    actingAsAdmin($admin)
         ->patchJson('/api/admin/merchants/999999/status', ['status' => 'active'])
         ->assertStatus(404);
 
@@ -347,7 +347,7 @@ test('unknown merchant returns 404 and invalid status returns 422', function () 
         'status' => 'active',
     ]);
 
-    $this->actingAs($admin)
+    actingAsAdmin($admin)
         ->patchJson('/api/admin/merchants/' . $merchant->id . '/status', ['status' => 'invalid_status'])
         ->assertStatus(422)
         ->assertJson(['success' => false]);

@@ -43,7 +43,7 @@ class CustomerAuthService
             'role' => 'customer',
         ]);
 
-        Auth::guard('web')->login($user);
+        Auth::guard('customer')->login($user);
         if ($request->hasSession()) {
             $request->session()->regenerate();
         }
@@ -87,7 +87,7 @@ class CustomerAuthService
         // Reset rate limiter on successful authentication
         RateLimiter::clear($throttleKey);
 
-        Auth::guard('web')->login($user);
+        Auth::guard('customer')->login($user);
         if ($request->hasSession()) {
             $request->session()->regenerate();
         }
@@ -100,16 +100,11 @@ class CustomerAuthService
     }
 
     /**
-     * Terminate the customer session.
+     * Terminate the customer session without affecting other role guards or CSRF token.
      */
     public function logout(Request $request): JsonResponse
     {
-        Auth::guard('web')->logout();
-
-        if ($request->hasSession()) {
-            $request->session()->invalidate();
-            $request->session()->regenerateToken();
-        }
+        Auth::guard('customer')->logout();
 
         return response()->json([
             'success' => true,

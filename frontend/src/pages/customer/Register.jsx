@@ -4,6 +4,7 @@ import { useCustomerAuth } from "../../auth/CustomerAuthContext";
 import { Card } from "../../components/ui/Card";
 import { Input } from "../../components/ui/Input";
 import { Button } from "../../components/ui/Button";
+import { GhostBackButton } from "../../components/ui/GhostBackButton";
 import { Logo } from "../../components/ui/Logo";
 import { getSafeRedirect } from "../../lib/safeRedirect";
 import { customerRegisterSchema } from "../../lib/customerAuthSchema";
@@ -129,9 +130,17 @@ export const Register = () => {
           </div>
 
           <div className="mb-5">
-            <p className="mb-2 text-sm font-semibold uppercase tracking-wider text-[#91040C]">
-              CUSTOMER REGISTRATION
-            </p>
+            <div className="mb-2 flex items-center gap-1.5">
+              <GhostBackButton
+                to="/sign-up"
+                iconOnly
+                ariaLabel="Back to sign up"
+                className="-ml-2"
+              />
+              <p className="text-sm font-semibold uppercase tracking-wider text-[#91040C]">
+                CUSTOMER REGISTRATION
+              </p>
+            </div>
 
             <h2 className="text-3xl font-bold text-[#23140C]">
               Create your account

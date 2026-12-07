@@ -7,6 +7,7 @@ import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faEye, faEyeSlash } from "@fortawesome/free-solid-svg-icons";
 import { useState } from "react";
 import { useAuth } from "../../auth/AuthContext";
+import { GhostBackButton } from "../../components/ui/GhostBackButton";
 import { Logo } from "../../components/ui/Logo";
 
 export const MerchantLogin = () => {
@@ -59,7 +60,17 @@ export const MerchantLogin = () => {
         <div className="w-full max-w-md rounded-2xl bg-white p-8 shadow-lg text-left">
           {/* Heading */}
           <div className="mb-8 text-center">
-            <h1 className="text-3xl font-bold text-[#23140c]">Welcome Back!</h1>
+            <div className="relative flex items-center justify-center">
+              <GhostBackButton
+                to="/sign-in"
+                iconOnly
+                ariaLabel="Back to sign in"
+                className="absolute left-0"
+              />
+              <h1 className="px-10 text-2xl sm:text-3xl font-bold text-[#23140c]">
+                Welcome Back!
+              </h1>
+            </div>
 
             <p className="mt-2 text-gray-500">
               Login to manage your business and rewards.
