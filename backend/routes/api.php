@@ -33,7 +33,8 @@ Route::middleware('auth:merchant')->group(function () {
     Route::get('/merchant/reward-programs/{id}/status', [MerchantRewardProgramController::class, 'updateProgramStatus']);
     Route::delete('/merchant/reward-programs/{id}', [MerchantRewardProgramController::class, 'archiveProgram']);
 
-    //Program and Business OR
+    //Program and Business QR
+    Route::get('/merchant/qr-codes', [MerchantQrCodeController::class, 'index']);
     Route::post('/merchant/qr-codes/business',[MerchantQrCodeController::class, 'generateBusinessQr']);
     Route::post('/merchant/loyalty-programs/{id}/qr-codes/',[MerchantQrCodeController::class, 'generateProgramQr']);
 

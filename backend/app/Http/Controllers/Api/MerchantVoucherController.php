@@ -84,7 +84,11 @@ class MerchantVoucherController extends Controller
 
         $query = Voucher::query()
             ->where('merchant_id', $merchant->id)
-            ->with('customer');
+            ->with([
+                'customer:id,name',
+                'stampCard:id,loyalty_program_id',
+                'stampCard.loyaltyProgram:id,name',
+            ]);
 
         $this->applyStatus($query, $status);
 
@@ -110,7 +114,7 @@ class MerchantVoucherController extends Controller
                 'reward_title' => $v->reward_title,
                 'reward_type' => $v->reward_type,
                 'reward_value' => $v->reward_value,
-                'program_name' => null,
+                'program_name' => $v->stampCard?->loyaltyProgram?->name,
                 'status' => ($v->status === 'active' && $v->expires_at && $v->expires_at->lte($now))
                     ? 'expired'
                     : $v->status,
@@ -139,34 +143,28 @@ class MerchantVoucherController extends Controller
 
         $timezone = $merchant->timezone ?? 'Asia/Kathmandu';
         $now = now()->utc();
+        $soon = $now->copy()->addDays(7);
         $startOfDay = now($timezone)->startOfDay()->utc();
         $startOfMonth = now($timezone)->startOfMonth()->utc();
 
-        $base = fn () => Voucher::query()
-            ->where('merchant_id', $merchant->id);
-
-        $redeemed = fn () => $base()->where('status', 'redeemed');
-        $active = fn () => $this->applyStatus($base(), 'active');
+        $row = Voucher::query()
+            ->where('merchant_id', $merchant->id)
+            ->selectRaw(
+                "COALESCE(SUM(CASE WHEN status = 'redeemed' AND redeemed_at >= ? THEN 1 ELSE 0 END), 0) as redeemed_today,
+                 COALESCE(SUM(CASE WHEN status = 'active' AND redeemed_at IS NULL AND (expires_at IS NULL OR expires_at > ?) THEN 1 ELSE 0 END), 0) as active,
+                 COALESCE(SUM(CASE WHEN status = 'active' AND redeemed_at IS NULL AND expires_at > ? AND expires_at <= ? THEN 1 ELSE 0 END), 0) as expiring_soon,
+                 COALESCE(SUM(CASE WHEN status = 'redeemed' AND redeemed_at >= ? THEN 1 ELSE 0 END), 0) as redeemed_this_month",
+                [$startOfDay, $now, $now, $soon, $startOfMonth]
+            )
+            ->first();
 
         return response()->json([
             'success' => true,
             'data' => [
-                'redeemed_today' => $redeemed()
-                    ->where('redeemed_at', '>=', $startOfDay)
-                    ->count(),
-
-                'active' => $active()->count(),
-
-                'expiring_soon' => $active()
-                    ->whereBetween('expires_at', [
-                        $now,
-                        $now->copy()->addDays(7),
-                    ])
-                    ->count(),
-
-                'redeemed_this_month' => $redeemed()
-                    ->where('redeemed_at', '>=', $startOfMonth)
-                    ->count(),
+                'redeemed_today' => (int) ($row->redeemed_today ?? 0),
+                'active' => (int) ($row->active ?? 0),
+                'expiring_soon' => (int) ($row->expiring_soon ?? 0),
+                'redeemed_this_month' => (int) ($row->redeemed_this_month ?? 0),
             ],
         ]);
     }
