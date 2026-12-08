@@ -10,6 +10,14 @@ import { Spinner } from "../../components/ui/Spinner";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { ErrorState } from "../../components/ui/ErrorState";
 import { Logo } from "../../components/ui/Logo";
+import { Tag } from "../../components/ui/Tag";
+import {
+  STAMPS_ONLY_MESSAGE,
+  STAMPS_ONLY_TAG,
+  getProgramRuleSummary,
+  getPurchaseMinSpendText,
+  isStampsOnly,
+} from "../../lib/programText";
 
 /**
  * Public Program QR Landing Page (/businesses/:slug/programs/:id/join?qr={token}).
@@ -179,8 +187,15 @@ export const ProgramJoin = () => {
 
     // Program loaded successfully, customer has no card yet
     const programName = program?.name;
+    const stampsOnly = isStampsOnly(program);
+    const minSpendText = getPurchaseMinSpendText(program);
+    const ruleSummary = program ? getProgramRuleSummary(program) : null;
     const subtitle = programName
-      ? `Join ${programName} to collect stamps and earn rewards.`
+      ? stampsOnly
+        ? `Join ${programName} to collect stamps.`
+        : `Join ${programName} to collect stamps and earn rewards.`
+      : stampsOnly
+      ? "Collect stamps on every visit."
       : "Collect stamps and earn rewards.";
 
     return (
@@ -208,7 +223,30 @@ export const ProgramJoin = () => {
             )}
           </div>
         }
-      />
+      >
+        {(stampsOnly || ruleSummary || minSpendText) && (
+          <div className="mt-4 pt-4 border-t border-blush-100 text-left space-y-2">
+            {stampsOnly && (
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <Tag variant="cream" className="text-xs">
+                  {STAMPS_ONLY_TAG}
+                </Tag>
+              </div>
+            )}
+            {ruleSummary && (
+              <p className="text-xs font-semibold text-brand-900">
+                {ruleSummary}
+              </p>
+            )}
+            {minSpendText && (
+              <p className="text-xs text-ink-soft">{minSpendText}</p>
+            )}
+            {stampsOnly && (
+              <p className="text-xs text-ink-soft">{STAMPS_ONLY_MESSAGE}</p>
+            )}
+          </div>
+        )}
+      </QrLandingCard>
     );
   }
 

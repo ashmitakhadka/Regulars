@@ -4,7 +4,7 @@ import { faCheck } from "@fortawesome/free-solid-svg-icons";
 /**
  * Reusable StampGrid component for loyalty stamp cards.
  * Draws one circle per stamp (filled in brand-800 for earned, empty blush cream for remaining).
- * Rendered when stamps_required <= 20 and earning_method === 'visit'.
+ * Rendered when stamps_required <= 20 across visit, purchase, and quantity cards.
  */
 export const StampGrid = ({
   stampsEarned = 0,

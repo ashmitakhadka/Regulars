@@ -4,13 +4,22 @@ import { faGift } from "@fortawesome/free-solid-svg-icons";
 import { Card } from "../ui/Card";
 import { Tag } from "../ui/Tag";
 import { Button } from "../ui/Button";
+import { RewardProgressList } from "./RewardProgressList";
+import {
+  STAMPS_ONLY_MESSAGE,
+  STAMPS_ONLY_TAG,
+  getEarningMethod,
+  getPrimaryReward,
+  getProgramRuleSummary,
+  getPurchaseMinSpendText,
+  getRewardValueText,
+  isStampsOnly,
+} from "../../lib/programText";
 
 /**
  * Reusable ProgramCard for loyalty program listings on shop detail pages.
- * Displays program rules, reward description, and membership status.
- * Backward-compatible: If onJoin is provided and program is not joined,
- * renders a primary "Join and get card" button with loading/error handling.
- * If onJoin is omitted, retains the previous "Available at this shop" label.
+ * Displays program rules across visit, purchase, and quantity methods,
+ * reward description / value, stamps-only indicator, and membership status.
  */
 export const ProgramCard = ({
   program,
@@ -24,15 +33,18 @@ export const ProgramCard = ({
   );
   const cardId = program.card_id || program.card?.id;
 
-  const rewardTitle =
-    program.reward?.title || program.reward_title || "Special Reward";
-  const rewardDesc =
-    program.reward?.description || program.reward_description;
+  const earningMethod = getEarningMethod(program);
+  const isQuantity = earningMethod === "quantity";
+  const stampsOnly = isStampsOnly(program);
 
-  const isVisit = (program.earning_method || "visit") === "visit";
-  const ruleText = isVisit && program.stamps_required
-    ? `${program.stamps_required} stamps for ${rewardTitle}`
-    : `Threshold: ${program.threshold} for ${rewardTitle}`;
+  const rewards = Array.isArray(program.rewards) ? program.rewards : [];
+  const primaryReward = getPrimaryReward(program);
+  const rewardDesc = primaryReward?.description;
+  const rewardValueText = !stampsOnly
+    ? getRewardValueText(primaryReward)
+    : null;
+  const minSpendText = getPurchaseMinSpendText(program);
+  const ruleText = getProgramRuleSummary(program);
 
   const detailPath = businessSlug
     ? `/businesses/${businessSlug}/programs/${program.id}`
@@ -43,7 +55,7 @@ export const ProgramCard = ({
       <div>
         {/* Header: Name & Status */}
         <div className="flex items-start justify-between gap-3 mb-2">
-          <div>
+          <div className="min-w-0">
             <h3 className="font-display text-base sm:text-lg font-semibold text-brand-900">
               {detailPath ? (
                 <Link
@@ -63,25 +75,71 @@ export const ProgramCard = ({
             )}
           </div>
 
-          {isJoined && (
-            <Tag variant="green" className="shrink-0 text-xs px-2.5 py-0.5">
-              Joined
+          <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
+            {stampsOnly && (
+              <Tag variant="cream" className="text-xs px-2.5 py-0.5">
+                {STAMPS_ONLY_TAG}
+              </Tag>
+            )}
+            <Tag variant="cream" className="capitalize text-xs px-2.5 py-0.5">
+              {earningMethod}
             </Tag>
-          )}
+            {isJoined && (
+              <Tag variant="green" className="text-xs px-2.5 py-0.5">
+                Joined
+              </Tag>
+            )}
+          </div>
         </div>
 
         {/* Reward & Stamp Rule Highlight */}
-        <div className="mt-4 rounded-lg bg-blush-50 p-3.5 border border-blush-200">
-          <div className="flex items-center gap-2 text-sm font-semibold text-brand-900">
-            <FontAwesomeIcon icon={faGift} className="text-brand-800 shrink-0 text-sm" />
-            <span>{ruleText}</span>
+        {isQuantity && rewards.length > 0 ? (
+          <div className="mt-4 space-y-2">
+            <RewardProgressList
+              rewards={rewards}
+              variant="full"
+              showValue={!stampsOnly}
+            />
+            {stampsOnly && (
+              <p className="text-xs text-ink-soft leading-normal">
+                {STAMPS_ONLY_MESSAGE}
+              </p>
+            )}
           </div>
-          {rewardDesc && (
-            <p className="text-xs sm:text-sm text-ink-soft leading-normal pl-6 mt-1">
-              {rewardDesc}
-            </p>
-          )}
-        </div>
+        ) : (
+          <div className="mt-4 rounded-lg bg-blush-50 p-3.5 border border-blush-200">
+            <div className="flex items-start justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-2 text-sm font-semibold text-brand-900 min-w-0">
+                <FontAwesomeIcon
+                  icon={faGift}
+                  className="text-brand-800 shrink-0 text-sm"
+                  aria-hidden="true"
+                />
+                <span>{ruleText}</span>
+              </div>
+              {rewardValueText && (
+                <span className="text-xs font-semibold text-brand-800 shrink-0">
+                  {rewardValueText}
+                </span>
+              )}
+            </div>
+            {minSpendText && (
+              <p className="text-xs sm:text-sm text-ink-soft leading-normal pl-6 mt-1">
+                {minSpendText}
+              </p>
+            )}
+            {!stampsOnly && rewardDesc && (
+              <p className="text-xs sm:text-sm text-ink-soft leading-normal pl-6 mt-1">
+                {rewardDesc}
+              </p>
+            )}
+            {stampsOnly && (
+              <p className="text-xs sm:text-sm text-ink-soft leading-normal pl-6 mt-1">
+                {STAMPS_ONLY_MESSAGE}
+              </p>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Footer Actions */}

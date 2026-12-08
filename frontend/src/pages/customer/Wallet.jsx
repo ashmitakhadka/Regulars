@@ -60,7 +60,37 @@ export const Wallet = () => {
   const cards = walletData.cards || [];
   const summary = walletData.summary || {};
 
-  const activeCount = summary.active_cards_count ?? cards.length;
+  // Render each quantity product reward as its own wallet card tile so all cards keep a uniform layout
+  const walletEntries = cards.flatMap((card) => {
+    if (
+      card.earning_method === "quantity" &&
+      Array.isArray(card.rewards) &&
+      card.rewards.length > 0
+    ) {
+      return card.rewards.map((rewardItem, idx) => ({
+        key: `${card.id}-${rewardItem?.id ?? idx}`,
+        card,
+        rewardItem,
+        to:
+          card.rewards.length > 1
+            ? `/wallet/${card.id}?reward=${idx}`
+            : `/wallet/${card.id}`,
+      }));
+    }
+    return [
+      {
+        key: String(card.id),
+        card,
+        rewardItem: null,
+        to: `/wallet/${card.id}`,
+      },
+    ];
+  });
+
+  const activeCount =
+    walletEntries.length > 0
+      ? walletEntries.length
+      : summary.active_cards_count ?? 0;
   const bizCount =
     summary.businesses_joined_count ??
     new Set(cards.map((c) => c.business?.id).filter(Boolean)).size;
@@ -115,10 +145,15 @@ export const Wallet = () => {
       )}
 
       {/* Responsive Grid of Wallet Cards (1 col on mobile, 2 col on desktop) */}
-      {!loading && !error && cards.length > 0 && (
+      {!loading && !error && walletEntries.length > 0 && (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6">
-          {cards.map((card) => (
-            <WalletCard key={card.id} card={card} />
+          {walletEntries.map((entry) => (
+            <WalletCard
+              key={entry.key}
+              card={entry.card}
+              rewardItem={entry.rewardItem}
+              to={entry.to}
+            />
           ))}
         </div>
       )}

@@ -1,13 +1,10 @@
 import { useState, useEffect, useRef, useCallback } from "react";
-import { useParams, Link } from "react-router-dom";
+import { useParams, useSearchParams, Link } from "react-router-dom";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
-  faArrowLeft,
   faGift,
   faFire,
   faClock,
-  faStore,
-  faCircleCheck,
 } from "@fortawesome/free-solid-svg-icons";
 import { walletService } from "../../services/customer/walletService";
 import { Card } from "../../components/ui/Card";
@@ -19,20 +16,42 @@ import { ErrorState } from "../../components/ui/ErrorState";
 import { BackButton } from "../../components/ui/BackButton";
 import { StampProgress } from "../../components/customer/StampProgress";
 import { StampGrid } from "../../components/customer/StampGrid";
+import { WalletCard } from "../../components/customer/WalletCard";
+import {
+  QUANTITY_REPEATS_TEXT,
+  STAMPS_ONLY_MESSAGE,
+  STAMPS_ONLY_TAG,
+  formatCleanNumber,
+  getEarningMethod,
+  getPrimaryReward,
+  getPurchaseMinSpendText,
+  getQuantityRewardLine,
+  getRewardValueText,
+  getRewardsEarnedLabel,
+  getStampsCollectedText,
+  getStampsTarget,
+  getVoucherValidityText,
+  isStampsOnly,
+  toNonNegativeNumber,
+  toPositiveNumber,
+} from "../../lib/programText";
 import {
   formatPlainDate,
   formatPlainTime,
-  formatVisitDateTime,
 } from "../../lib/formatVisitDate";
 
 /**
  * Customer Stamp Card Detail page (/wallet/:cardId).
- * Displays card progress, stamp grid, reward details, streak bonuses, and visit history.
+ * Displays a consistent stamp-card UI across visit, purchase, and quantity programs,
+ * reward details, streak bonuses, visit history, and (when present) other cards from
+ * the same business at the bottom.
  */
 export const CardDetail = () => {
   const { cardId } = useParams();
+  const [searchParams] = useSearchParams();
 
   const [card, setCard] = useState(null);
+  const [walletCards, setWalletCards] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [is404, setIs404] = useState(false);
@@ -53,9 +72,25 @@ export const CardDetail = () => {
     setIs404(false);
 
     try {
-      const response = await walletService.getCard(cardId, controller.signal);
+      const [cardRes, walletRes] = await Promise.allSettled([
+        walletService.getCard(cardId, controller.signal),
+        walletService.getWallet(controller.signal),
+      ]);
+
+      if (cardRes.status === "rejected") {
+        throw cardRes.reason;
+      }
+
       if (requestId === activeRequestIdRef.current) {
-        setCard(response.data);
+        setCard(cardRes.value.data);
+        if (
+          walletRes.status === "fulfilled" &&
+          Array.isArray(walletRes.value?.data?.cards)
+        ) {
+          setWalletCards(walletRes.value.data.cards);
+        } else {
+          setWalletCards([]);
+        }
         setLoading(false);
       }
     } catch (err) {
@@ -83,6 +118,11 @@ export const CardDetail = () => {
       }
     };
   }, [fetchCard]);
+
+  const currentRewardParam = searchParams.get("reward");
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, [cardId, currentRewardParam]);
 
   // Loading State
   if (loading) {
@@ -133,17 +173,119 @@ export const CardDetail = () => {
   // Extracted Data
   const business = card.business || {};
   const program = card.program || {};
-  const reward = card.reward || {};
   const streak = card.streak || {};
   const visits = card.visit_history || [];
 
   const isCompleted = card.status === "completed";
   const isSuspended = business.status === "suspended";
-  const earningMethod = card.earning_method || "visit";
-  const isVisit = earningMethod === "visit";
+  const earningMethod = getEarningMethod(card);
+  const isQuantity = earningMethod === "quantity";
+  const stampsOnly = isStampsOnly(card);
 
-  const stampsEarned = Number(card.stamps_earned) || 0;
-  const stampsRequired = Number(card.stamps_required) || Number(card.threshold) || 10;
+  const rewards = Array.isArray(card.rewards) ? card.rewards : [];
+  const rawRewardParam = searchParams.get("reward");
+  const parsedRewardIndex = rawRewardParam !== null ? Number(rawRewardParam) : 0;
+  const activeRewardIndex =
+    isQuantity &&
+    rewards.length > 0 &&
+    Number.isInteger(parsedRewardIndex) &&
+    parsedRewardIndex >= 0 &&
+    parsedRewardIndex < rewards.length
+      ? parsedRewardIndex
+      : 0;
+  const activeReward =
+    isQuantity && rewards.length > 0 ? rewards[activeRewardIndex] : null;
+
+  const stampsEarned = isQuantity && activeReward?.progress
+    ? toNonNegativeNumber(activeReward.progress.current_progress, 0)
+    : toNonNegativeNumber(card.stamps_earned, 0);
+  const stampsRequired = isQuantity
+    ? toPositiveNumber(activeReward?.stamps_required)
+    : getStampsTarget(card);
+
+  const quantityRemaining =
+    isQuantity &&
+    activeReward?.progress &&
+    activeReward.progress.remaining !== null &&
+    activeReward.progress.remaining !== undefined &&
+    Number.isFinite(Number(activeReward.progress.remaining))
+      ? Math.max(0, Number(activeReward.progress.remaining))
+      : null;
+
+  const quantityEarnedLabel =
+    isQuantity && activeReward?.progress
+      ? getRewardsEarnedLabel(activeReward.progress.rewards_earned)
+      : null;
+
+  const primaryReward = getPrimaryReward(card);
+  const minSpendText = getPurchaseMinSpendText(card);
+
+  let helperLine = minSpendText;
+  if (isQuantity) {
+    if (activeReward) {
+      const productName = activeReward.product_name
+        ? String(activeReward.product_name).trim()
+        : "";
+      const qtyTarget = toPositiveNumber(activeReward.stamps_required);
+      if (productName && qtyTarget) {
+        const base = `Buy ${formatCleanNumber(qtyTarget)} x ${productName} per reward`;
+        helperLine =
+          quantityRemaining !== null
+            ? `${base} · ${formatCleanNumber(quantityRemaining)} to go · ${QUANTITY_REPEATS_TEXT}`
+            : `${base} · ${QUANTITY_REPEATS_TEXT}`;
+      } else {
+        helperLine = `${getQuantityRewardLine(activeReward)} · ${QUANTITY_REPEATS_TEXT}`;
+      }
+    } else {
+      helperLine = QUANTITY_REPEATS_TEXT;
+    }
+  }
+
+  // Build other cards/products from this same business ONLY if they exist
+  const otherBusinessCards = [];
+  if (isQuantity && rewards.length > 1) {
+    rewards.forEach((item, idx) => {
+      if (idx !== activeRewardIndex) {
+        otherBusinessCards.push({
+          key: `${card.id}-${item?.id ?? idx}`,
+          card,
+          rewardItem: item,
+          to: `/wallet/${card.id}?reward=${idx}`,
+        });
+      }
+    });
+  }
+  if (business.id && walletCards.length > 0) {
+    walletCards.forEach((otherCard) => {
+      if (otherCard.id === card.id || otherCard.business?.id !== business.id) {
+        return;
+      }
+      if (
+        otherCard.earning_method === "quantity" &&
+        Array.isArray(otherCard.rewards) &&
+        otherCard.rewards.length > 0
+      ) {
+        otherCard.rewards.forEach((item, idx) => {
+          otherBusinessCards.push({
+            key: `${otherCard.id}-${item?.id ?? idx}`,
+            card: otherCard,
+            rewardItem: item,
+            to:
+              otherCard.rewards.length > 1
+                ? `/wallet/${otherCard.id}?reward=${idx}`
+                : `/wallet/${otherCard.id}`,
+          });
+        });
+      } else {
+        otherBusinessCards.push({
+          key: String(otherCard.id),
+          card: otherCard,
+          rewardItem: null,
+          to: `/wallet/${otherCard.id}`,
+        });
+      }
+    });
+  }
 
   // Streak details
   const currentStreak = Number(streak.current_streak ?? card.current_streak ?? 0);
@@ -153,18 +295,20 @@ export const CardDetail = () => {
   const showLongestStreak = longestStreak > 0;
   const hasStreakSection = showCurrentStreak || showLongestStreak;
 
-  // Stamp progress value text
-  let valueText = undefined;
-  if (isCompleted) {
-    valueText = "Completed";
-  } else if (!isVisit) {
-    valueText = `${stampsEarned} of ${stampsRequired}`;
-  }
+  // Stamp progress value text ("X of Y stamps" when active, "Completed" when completed)
+  const valueText = isCompleted ? "Completed" : undefined;
 
-  // Reward info
-  const rewardTitle = reward.title || card.reward_title || "Special Reward";
-  const rewardDesc = reward.description || card.reward_description;
-  const validityDays = reward.voucher_validity_days;
+  // Reward info for Reward Details card (focused reward for quantity, primary reward for visit/purchase)
+  const effectiveReward = isQuantity && activeReward ? activeReward : primaryReward;
+  const rewardTitle = effectiveReward?.title || "Loyalty Reward";
+  const rewardDesc = effectiveReward?.description;
+  const rewardValueText = getRewardValueText(effectiveReward);
+  const validityText = !stampsOnly
+    ? getVoucherValidityText(
+        effectiveReward?.voucher_validity_days,
+        "upon completion"
+      )
+    : null;
 
   return (
     <div className="space-y-6 max-w-2xl mx-auto">
@@ -192,6 +336,9 @@ export const CardDetail = () => {
 
             <p className="text-sm font-medium text-ink-soft mt-1">
               {program.name || "Loyalty Program"}
+              {isQuantity && activeReward?.product_name
+                ? ` · ${activeReward.product_name}`
+                : ""}
             </p>
           </div>
 
@@ -201,6 +348,19 @@ export const CardDetail = () => {
                 Paused
               </Tag>
             )}
+            {stampsOnly && (
+              <Tag variant="cream" className="text-xs">
+                {STAMPS_ONLY_TAG}
+              </Tag>
+            )}
+            {quantityEarnedLabel && (
+              <Tag variant="green" className="text-xs">
+                {quantityEarnedLabel}
+              </Tag>
+            )}
+            <Tag variant="cream" className="capitalize text-xs">
+              {earningMethod}
+            </Tag>
             {isCompleted ? (
               <Tag variant="cream" className="text-xs">
                 Completed
@@ -213,18 +373,39 @@ export const CardDetail = () => {
           </div>
         </div>
 
-        {/* Large Stamp Progress Bar */}
+        {/* Uniform Stamp Progress Bar */}
         <div className="mt-6">
-          <StampProgress
-            stamps={isCompleted ? stampsRequired : stampsEarned}
-            total={stampsRequired}
-            valueText={valueText}
-            className="text-sm sm:text-base"
-          />
+          {stampsRequired ? (
+            <StampProgress
+              stamps={isCompleted ? stampsRequired : stampsEarned}
+              total={stampsRequired}
+              valueText={
+                valueText ??
+                `${formatCleanNumber(stampsEarned)} of ${formatCleanNumber(
+                  stampsRequired
+                )} stamps`
+              }
+              className="text-sm sm:text-base"
+            />
+          ) : (
+            <p className="text-base font-bold text-brand-900">
+              {getStampsCollectedText(
+                isQuantity && activeReward?.progress
+                  ? activeReward.progress.total_awarded ?? stampsEarned
+                  : stampsEarned
+              )}
+            </p>
+          )}
+
+          {helperLine && (
+            <p className="mt-2 text-xs sm:text-sm text-ink-soft">
+              {helperLine}
+            </p>
+          )}
         </div>
 
-        {/* Visual Stamp Grid (rendered when visit-based and stamps_required <= 20) */}
-        {isVisit && stampsRequired <= 20 && (
+        {/* Visual Stamp Grid (consistent across visit, purchase, and quantity when target <= 20) */}
+        {stampsRequired && stampsRequired <= 20 && (
           <div className="mt-6 pt-6 border-t border-blush-100">
             <StampGrid
               stampsEarned={stampsEarned}
@@ -235,32 +416,63 @@ export const CardDetail = () => {
         )}
       </Card>
 
-      {/* Reward Card */}
+      {/* Reward / Program Rules Card */}
       <Card padding="p-5 sm:p-6">
-        <div className="flex items-center gap-2 text-brand-800 mb-3">
-          <FontAwesomeIcon icon={faGift} className="text-base" aria-hidden="true" />
-          <h2 className="font-display text-base sm:text-lg font-bold text-brand-900">
-            Reward Details
-          </h2>
+        <div className="flex items-center justify-between gap-2 mb-3 flex-wrap">
+          <div className="flex items-center gap-2 text-brand-800">
+            <FontAwesomeIcon icon={faGift} className="text-base" aria-hidden="true" />
+            <h2 className="font-display text-base sm:text-lg font-bold text-brand-900">
+              Reward Details
+            </h2>
+          </div>
+          {stampsOnly && (
+            <Tag variant="cream" className="text-xs">
+              {STAMPS_ONLY_TAG}
+            </Tag>
+          )}
         </div>
 
-        <div className="rounded-lg bg-blush-50 p-4 border border-blush-200">
-          <h3 className="font-display text-base font-bold text-brand-900">
-            {rewardTitle}
-          </h3>
-          {rewardDesc && (
-            <p className="mt-1 text-sm text-ink-soft leading-relaxed">
-              {rewardDesc}
+        {stampsOnly ? (
+          <div className="rounded-lg bg-blush-50 p-4 border border-blush-200">
+            <p className="text-sm text-ink-soft leading-relaxed">
+              {STAMPS_ONLY_MESSAGE}
             </p>
-          )}
-
-          {validityDays && (
-            <div className="mt-3 pt-3 border-t border-blush-200/80 flex items-center gap-2 text-xs font-semibold text-brand-900">
-              <FontAwesomeIcon icon={faClock} className="text-brand-800" aria-hidden="true" />
-              <span>Voucher valid for {validityDays} days upon completion</span>
+          </div>
+        ) : (
+          <div className="rounded-lg bg-blush-50 p-4 border border-blush-200">
+            <div className="flex items-start justify-between gap-2 flex-wrap">
+              <h3 className="font-display text-base font-bold text-brand-900">
+                {rewardTitle}
+              </h3>
+              {rewardValueText && (
+                <span className="text-xs font-semibold text-brand-800 shrink-0">
+                  {rewardValueText}
+                </span>
+              )}
             </div>
-          )}
-        </div>
+            {isQuantity && activeReward?.product_name && (
+              <p className="mt-0.5 text-xs font-medium text-ink-soft">
+                Product: {activeReward.product_name}
+              </p>
+            )}
+            {rewardDesc && (
+              <p className="mt-1 text-sm text-ink-soft leading-relaxed">
+                {rewardDesc}
+              </p>
+            )}
+
+            {validityText && (
+              <div className="mt-3 pt-3 border-t border-blush-200/80 flex items-center gap-2 text-xs font-semibold text-brand-900">
+                <FontAwesomeIcon
+                  icon={faClock}
+                  className="text-brand-800"
+                  aria-hidden="true"
+                />
+                <span>{validityText}</span>
+              </div>
+            )}
+          </div>
+        )}
       </Card>
 
       {/* Streak Information (shown only when applicable) */}
@@ -365,6 +577,28 @@ export const CardDetail = () => {
           </div>
         )}
       </Card>
+
+      {/* Other cards from this business (rendered ONLY if any exist) */}
+      {otherBusinessCards.length > 0 && (
+        <section aria-labelledby="other-cards-heading" className="space-y-3 pt-2">
+          <h2
+            id="other-cards-heading"
+            className="font-display text-base sm:text-lg font-bold text-brand-900"
+          >
+            Other cards from this business
+          </h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {otherBusinessCards.map((entry) => (
+              <WalletCard
+                key={entry.key}
+                card={entry.card}
+                rewardItem={entry.rewardItem}
+                to={entry.to}
+              />
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 };

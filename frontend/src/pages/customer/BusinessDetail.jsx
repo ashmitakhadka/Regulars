@@ -117,14 +117,35 @@ export const BusinessDetail = () => {
     const res = await join(programId);
     if (!res || !res.success) return;
 
-    // Update local program state immediately
+    // Update local program state immediately with fields returned in join response
     setBusiness((prev) => {
       if (!prev) return prev;
+      const joinedCard = res.card || {};
       return {
         ...prev,
         programs: prev.programs.map((p) =>
           p.id === programId
-            ? { ...p, already_joined: true, card_id: res.card.id }
+            ? {
+                ...p,
+                already_joined: true,
+                card_id: joinedCard.id ?? p.card_id,
+                earning_method: joinedCard.earning_method ?? p.earning_method,
+                stamps_required:
+                  joinedCard.stamps_required !== undefined
+                    ? joinedCard.stamps_required
+                    : p.stamps_required,
+                threshold:
+                  joinedCard.threshold !== undefined
+                    ? joinedCard.threshold
+                    : p.threshold,
+                issues_voucher:
+                  joinedCard.issues_voucher !== undefined
+                    ? joinedCard.issues_voucher
+                    : p.issues_voucher,
+                rewards: Array.isArray(joinedCard.rewards)
+                  ? joinedCard.rewards
+                  : p.rewards,
+              }
             : p
         ),
       };
@@ -159,7 +180,9 @@ export const BusinessDetail = () => {
     // Update local programs state without reload
     const joinedMap = new Map();
     joinedOrAlready.forEach((r) => {
-      joinedMap.set(r.program_id, r.card?.id);
+      if (r.card) {
+        joinedMap.set(r.program_id, r.card);
+      }
     });
 
     setBusiness((prev) => {
@@ -168,10 +191,27 @@ export const BusinessDetail = () => {
         ...prev,
         programs: prev.programs.map((p) => {
           if (joinedMap.has(p.id)) {
+            const joinedCard = joinedMap.get(p.id);
             return {
               ...p,
               already_joined: true,
-              card_id: joinedMap.get(p.id) || p.card_id,
+              card_id: joinedCard?.id || p.card_id,
+              earning_method: joinedCard?.earning_method ?? p.earning_method,
+              stamps_required:
+                joinedCard?.stamps_required !== undefined
+                  ? joinedCard.stamps_required
+                  : p.stamps_required,
+              threshold:
+                joinedCard?.threshold !== undefined
+                  ? joinedCard.threshold
+                  : p.threshold,
+              issues_voucher:
+                joinedCard?.issues_voucher !== undefined
+                  ? joinedCard.issues_voucher
+                  : p.issues_voucher,
+              rewards: Array.isArray(joinedCard?.rewards)
+                ? joinedCard.rewards
+                : p.rewards,
             };
           }
           return p;

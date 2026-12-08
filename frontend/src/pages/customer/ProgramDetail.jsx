@@ -18,6 +18,23 @@ import { EmptyState } from "../../components/ui/EmptyState";
 import { ErrorState } from "../../components/ui/ErrorState";
 import { BackButton } from "../../components/ui/BackButton";
 import { StampProgress } from "../../components/customer/StampProgress";
+import { RewardProgressList } from "../../components/customer/RewardProgressList";
+import {
+  QUANTITY_REPEATS_TEXT,
+  STAMPS_ONLY_MESSAGE,
+  STAMPS_ONLY_TAG,
+  formatCleanNumber,
+  getEarningMethod,
+  getPrimaryReward,
+  getProgramRuleSummary,
+  getPurchaseMinSpendText,
+  getRewardValueText,
+  getStampsCollectedText,
+  getStampsTarget,
+  getVoucherValidityText,
+  isStampsOnly,
+  toNonNegativeNumber,
+} from "../../lib/programText";
 
 export const ProgramDetail = () => {
   const { slug, id } = useParams();
@@ -72,14 +89,34 @@ export const ProgramDetail = () => {
     const res = await join(program.id);
     if (!res || !res.success) return;
 
-    // Update state to show Joined without a full reload
+    // Update state to show Joined and progress immediately without a full reload
     setProgram((prev) => {
       if (!prev) return prev;
+      const joinedCard = res.card || {};
       return {
         ...prev,
         already_joined: true,
-        my_card: res.card,
-        card_id: res.card.id,
+        card_id: joinedCard.id ?? prev.card_id,
+        earning_method: joinedCard.earning_method ?? prev.earning_method,
+        stamps_required:
+          joinedCard.stamps_required !== undefined
+            ? joinedCard.stamps_required
+            : prev.stamps_required,
+        threshold:
+          joinedCard.threshold !== undefined
+            ? joinedCard.threshold
+            : prev.threshold,
+        issues_voucher:
+          joinedCard.issues_voucher !== undefined
+            ? joinedCard.issues_voucher
+            : prev.issues_voucher,
+        rewards: Array.isArray(joinedCard.rewards)
+          ? joinedCard.rewards
+          : prev.rewards,
+        my_card: {
+          ...joinedCard,
+          card_id: joinedCard.id ?? joinedCard.card_id,
+        },
       };
     });
 
@@ -126,17 +163,33 @@ export const ProgramDetail = () => {
 
   const isJoined = Boolean(program?.already_joined || program?.joined || program?.my_card);
   const myCard = program?.my_card;
-  const cardId = myCard?.card_id || program?.card_id;
+  const cardId = myCard?.card_id || myCard?.id || program?.card_id;
 
-  const rewardTitle =
-    program?.reward?.title || program?.reward_title || "Program Reward";
-  const rewardDesc =
-    program?.reward?.description || program?.reward_description;
-  const validityDays =
-    program?.reward?.voucher_validity_days || program?.voucher_validity_days || 30;
+  // When a card exists, rely on the card's versioned fields first (server-pinned)
+  const effectiveSource = myCard ? { ...program, ...myCard } : program;
+  const earningMethod = getEarningMethod(effectiveSource);
+  const isQuantity = earningMethod === "quantity";
+  const stampsOnly = isStampsOnly(effectiveSource);
 
-  const isVisit = (program?.earning_method || "visit") === "visit";
-  const stampsRequired = program?.stamps_required || (program?.threshold ? Number(program.threshold) : 10);
+  const stampsEarned = toNonNegativeNumber(myCard?.stamps_earned, 0);
+  const stampsRequired = getStampsTarget(effectiveSource);
+  const rewards = Array.isArray(effectiveSource?.rewards)
+    ? effectiveSource.rewards
+    : [];
+  const primaryReward = getPrimaryReward(effectiveSource);
+  const rewardTitle = primaryReward?.title || "Loyalty Reward";
+  const rewardDesc = primaryReward?.description;
+  const rewardValueText = !stampsOnly
+    ? getRewardValueText(primaryReward)
+    : null;
+  const validityText = !stampsOnly
+    ? getVoucherValidityText(
+        primaryReward?.voucher_validity_days,
+        "after completion"
+      )
+    : null;
+  const minSpendText = getPurchaseMinSpendText(effectiveSource);
+  const ruleSummary = getProgramRuleSummary(effectiveSource);
 
   return (
     <div className="space-y-6">
@@ -148,7 +201,7 @@ export const ProgramDetail = () => {
       {/* Program Header Card */}
       <Card padding="p-5 sm:p-6" className="border-none">
         <div className="flex flex-col sm:flex-row items-start justify-between gap-4">
-          <div>
+          <div className="min-w-0">
             <div className="flex items-center gap-2.5 flex-wrap">
               <h1 className="font-display text-2xl sm:text-[28px] font-bold text-brand-900">
                 {program?.name}
@@ -158,6 +211,14 @@ export const ProgramDetail = () => {
               ) : (
                 <Tag variant="cream" className="text-xs px-2.5 py-0.5">Available</Tag>
               )}
+              {stampsOnly && (
+                <Tag variant="cream" className="text-xs px-2.5 py-0.5">
+                  {STAMPS_ONLY_TAG}
+                </Tag>
+              )}
+              <Tag variant="cream" className="capitalize text-xs px-2.5 py-0.5">
+                {earningMethod}
+              </Tag>
             </div>
 
             <p className="text-sm font-medium text-ink-soft mt-1.5">
@@ -194,15 +255,49 @@ export const ProgramDetail = () => {
 
         {isJoined && myCard ? (
           <div className="space-y-4">
-            <StampProgress
-              stamps={myCard.stamps_earned}
-              total={stampsRequired}
-              label="Current Progress"
-            />
+            {isQuantity ? (
+              <>
+                {rewards.length > 0 ? (
+                  <RewardProgressList
+                    rewards={rewards}
+                    variant="full"
+                    showValue={!stampsOnly}
+                  />
+                ) : (
+                  <p className="text-base font-bold text-brand-900">
+                    {getStampsCollectedText(stampsEarned)}
+                  </p>
+                )}
+                <p className="text-xs text-ink-soft">{QUANTITY_REPEATS_TEXT}</p>
+              </>
+            ) : stampsRequired ? (
+              <StampProgress
+                stamps={
+                  myCard.status === "completed" ? stampsRequired : stampsEarned
+                }
+                total={stampsRequired}
+                label="Current Progress"
+                valueText={
+                  myCard.status === "completed"
+                    ? "Completed"
+                    : `${formatCleanNumber(stampsEarned)} of ${formatCleanNumber(
+                        stampsRequired
+                      )} stamps`
+                }
+              />
+            ) : (
+              <p className="text-base font-bold text-brand-900">
+                {getStampsCollectedText(stampsEarned)}
+              </p>
+            )}
+
+            {minSpendText && (
+              <p className="text-xs sm:text-sm text-ink-soft">{minSpendText}</p>
+            )}
 
             <div className="pt-2">
               <Button
-                to={`/wallet/${cardId}`}
+                to={cardId ? `/wallet/${cardId}` : "/wallet"}
                 variant="primary"
                 size="md"
                 className="w-full sm:w-auto min-h-[44px]"
@@ -214,7 +309,9 @@ export const ProgramDetail = () => {
         ) : (
           <div className="rounded-lg bg-blush-50 p-4 sm:p-5 border border-blush-200 space-y-3">
             <p className="text-sm text-ink-soft leading-relaxed">
-              You haven't joined this loyalty program yet. Join now to get your digital stamp card and start collecting stamps.
+              {stampsOnly
+                ? "You haven't joined this loyalty program yet. Join now to get your digital stamp card and start collecting stamps."
+                : "You haven't joined this loyalty program yet. Join now to get your digital stamp card and start collecting stamps."}
             </p>
             <div className="pt-1">
               <Button
@@ -239,43 +336,117 @@ export const ProgramDetail = () => {
 
       {/* Reward Details Card */}
       <Card padding="p-5 sm:p-6" className="border-none">
-        <h2 className="font-display text-lg sm:text-xl font-bold text-brand-900 mb-3.5 flex items-center gap-2">
-          <FontAwesomeIcon icon={faGift} className="text-brand-800" />
-          <span>Reward Details</span>
-        </h2>
+        <div className="flex items-center justify-between gap-2 mb-3.5 flex-wrap">
+          <h2 className="font-display text-lg sm:text-xl font-bold text-brand-900 flex items-center gap-2">
+            <FontAwesomeIcon icon={faGift} className="text-brand-800" aria-hidden="true" />
+            <span>Reward Details</span>
+          </h2>
+          {stampsOnly && (
+            <Tag variant="cream" className="text-xs px-2.5 py-0.5">
+              {STAMPS_ONLY_TAG}
+            </Tag>
+          )}
+        </div>
 
         <div className="space-y-3.5">
-          <div className="rounded-lg bg-blush-50 p-4 border border-blush-200">
-            <h3 className="font-display text-base font-bold text-brand-900 mb-1">
-              {rewardTitle}
-            </h3>
-            {rewardDesc && (
-              <p className="text-sm text-ink-soft leading-relaxed">
-                {rewardDesc}
+          {stampsOnly ? (
+            <div className="rounded-lg bg-blush-50 p-4 border border-blush-200 space-y-2">
+              <p className="text-sm font-medium text-brand-900 leading-relaxed">
+                {STAMPS_ONLY_MESSAGE}
               </p>
-            )}
-          </div>
+              {isQuantity && rewards.length > 0 && (
+                <RewardProgressList rewards={rewards} variant="full" />
+              )}
+            </div>
+          ) : isQuantity && rewards.length > 0 ? (
+            <div className="space-y-3">
+              {rewards.map((item, idx) => {
+                const itemValueText = getRewardValueText(item);
+                const itemValidity = getVoucherValidityText(
+                  item?.voucher_validity_days,
+                  "after completion"
+                );
+                return (
+                  <div
+                    key={item?.id ?? `${item?.title ?? "reward"}-${idx}`}
+                    className="rounded-lg bg-blush-50 p-4 border border-blush-200"
+                  >
+                    <div className="flex items-start justify-between gap-2 flex-wrap">
+                      <h3 className="font-display text-base font-bold text-brand-900">
+                        {item?.title || "Product Reward"}
+                      </h3>
+                      {itemValueText && (
+                        <span className="text-xs font-semibold text-brand-800 shrink-0">
+                          {itemValueText}
+                        </span>
+                      )}
+                    </div>
+                    {item?.description && (
+                      <p className="mt-1 text-sm text-ink-soft leading-relaxed">
+                        {item.description}
+                      </p>
+                    )}
+                    {itemValidity && (
+                      <p className="mt-2 text-xs font-semibold text-brand-900 flex items-center gap-1.5">
+                        <FontAwesomeIcon
+                          icon={faCalendarDays}
+                          className="text-brand-800"
+                          aria-hidden="true"
+                        />
+                        <span>{itemValidity}</span>
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="rounded-lg bg-blush-50 p-4 border border-blush-200">
+              <div className="flex items-start justify-between gap-2 flex-wrap">
+                <h3 className="font-display text-base font-bold text-brand-900 mb-1">
+                  {rewardTitle}
+                </h3>
+                {rewardValueText && (
+                  <span className="text-xs font-semibold text-brand-800 shrink-0">
+                    {rewardValueText}
+                  </span>
+                )}
+              </div>
+              {rewardDesc && (
+                <p className="text-sm text-ink-soft leading-relaxed">
+                  {rewardDesc}
+                </p>
+              )}
+            </div>
+          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs sm:text-sm">
-            <div className="rounded-lg bg-white border border-blush-200 p-3 flex items-center gap-2.5">
-              <FontAwesomeIcon icon={faCheckCircle} className="text-emerald-700 text-sm shrink-0" />
+            <div className="rounded-lg bg-white border border-blush-200 p-3 flex items-start gap-2.5">
+              <FontAwesomeIcon icon={faCheckCircle} className="text-emerald-700 text-sm shrink-0 mt-0.5" aria-hidden="true" />
               <div>
                 <span className="font-semibold text-ink-soft block text-xs">Earning Rule</span>
-                <span className="font-bold text-brand-900 text-sm">
-                  {isVisit ? `1 stamp per visit (${stampsRequired} required)` : `Threshold: ${program?.threshold}`}
+                <span className="font-bold text-brand-900 text-sm block">
+                  {ruleSummary}
                 </span>
+                {minSpendText && (
+                  <span className="text-xs text-ink-soft block mt-0.5">
+                    {minSpendText}
+                  </span>
+                )}
               </div>
             </div>
 
-            <div className="rounded-lg bg-white border border-blush-200 p-3 flex items-center gap-2.5">
-              <FontAwesomeIcon icon={faCalendarDays} className="text-brand-800 text-sm shrink-0" />
-              <div>
-                <span className="font-semibold text-ink-soft block text-xs">Voucher Validity</span>
-                <span className="font-bold text-brand-900 text-sm">
-                  {validityDays} days after completion
-                </span>
+            {validityText && (
+              <div className="rounded-lg bg-white border border-blush-200 p-3 flex items-start gap-2.5">
+                <FontAwesomeIcon icon={faCalendarDays} className="text-brand-800 text-sm shrink-0 mt-0.5" aria-hidden="true" />
+                <div>
+                  <span className="font-semibold text-ink-soft block text-xs">Voucher Validity</span>
+                  <span className="font-bold text-brand-900 text-sm">
+                    {validityText}
+                  </span>
+                </div>
               </div>
-            </div>
+            )}
           </div>
         </div>
       </Card>
